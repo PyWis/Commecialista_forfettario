@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}{{ f.nome if f else 'Nuovo cliente' }}{% endblock %}
+{% block contenuto %}
+<p class="crumb"><a href="{{ url_for('studio.portafoglio') }}">Clienti dello studio</a>
+  {% if f %} · <a href="{{ url_for('f.dashboard', fid=f.id) }}">Apri la gestione di {{ f.nome }}</a>{% endif %}</p>
+<h1>{{ f.nome if f else 'Nuovo cliente forfettario' }}</h1>
+
+<div class="layout" style="margin-top: 20px">
+  <div class="stack">
+    {% if f %}
+    <div class="box">
+      <h2>Accesso del cliente</h2>
+      {% if cliente %}
+        <p>{{ cliente.email }} <span class="badge {{ 'muted' if cliente.stato != 'attivo' }}">{{ cliente.stato }}</span></p>
+        {% if cliente.stato == 'invitato' %}<p class="hint">Il cliente non ha ancora scelto la password.</p>{% endif %}
+      {% else %}
+        <p class="hint">Il cliente non ha ancora un accesso. Con l'invito potrà vedere e aggiornare solo i propri dati.</p>
+      {% endif %}
+      {% if not cliente or cliente.stato == 'invitato' %}
+      <form method="post" action="{{ url_for('studio.invita_cliente', fid=f.id) }}" novalidate>
+        {{ invito.hidden_tag() }}
+        {{ campo(invito.email, attrs={'type': 'email'}) }}
+        <button class="btn" type="submit">{{ 'Invia di nuovo l\'invito' if cliente else 'Invia invito' }}</button>
+      </form>
+      {% endif %}
+      {% if cliente and cliente.password_hash %}
+        <div class="btns">
+        {% if cliente.attivo %}
+          {{ pulsante_post(url_for('studio.accesso_cliente', fid=f.id, azione='revoca'), 'Revoca accesso', 'btn danger', 'Conferma revoca') }}
+        {% else %}
+          {{ pulsante_post(url_for('studio.accesso_cliente', fid=f.id, azione='ripristina'), 'Ripristina accesso', 'btn ghost') }}
+        {% endif %}
+        {% if cliente.totp_attivo %}
+          {{ pulsante_post(url_for('studio.accesso_cliente', fid=f.id, azione='reset2fa'), 'Reimposta verifica in due passaggi', 'btn ghost', 'Conferma reimpostazione') }}
+        {% endif %}
+        </div>
+      {% endif %}
+    </div>
+    <div class="box">
+      <h2>Registro</h2>
+      <p><a href="{{ url_for('studio.registro', forfettario=f.id) }}">Operazioni su questo cliente</a></p>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="box">
+    <h2>Anagrafica e parametri fiscali</h2>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.nome) }}
+      <div class="row2">{{ campo(form.codice_fiscale) }}{{ campo(form.partita_iva) }}</div>
+      {{ campo(form.email, hint="Usata come proposta per l'invito di accesso.", attrs={'type': 'email'}) }}
+      <h3 style="margin-top: 18px">Regime forfettario</h3>
+      {{ campo(form.inizio_attivita, hint="Nell'anno di apertura la soglia di 85.000 € viene ridotta in proporzione ai giorni di attività.") }}
+      <div class="row2">{{ campo(form.aliquota) }}{{ campo(form.coefficiente, hint="Dipende dal codice ATECO (es. 78% professionisti, 40% commercio).") }}</div>
+      <div class="row2">{{ campo(form.inps, hint="Gestione separata 26,07%.") }}{{ campo(form.giorni_pagamento) }}</div>
+      {{ campo(form.note) }}
+      {{ campo(form.attivo) }}
+      <div class="btns"><button class="btn" type="submit">Salva</button>
+        <a class="btn ghost" href="{{ url_for('studio.portafoglio') }}">Annulla</a></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

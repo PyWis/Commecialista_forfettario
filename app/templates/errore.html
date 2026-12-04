@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titolo %}{{ titolo }}{% endblock %}
+{% block contenuto %}
+<div class="box" style="max-width: 520px; margin: 8vh auto; text-align: center;">
+  <p class="sub">Errore {{ codice }}</p>
+  <h1>{{ titolo }}</h1>
+  <p>{{ testo }}</p>
+  <p><a href="{{ url_for('home') }}">Torna alla pagina iniziale</a></p>
+</div>
+{% endblock %}

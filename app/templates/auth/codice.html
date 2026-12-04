@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macro.html" import campo %}
+{% block titolo %}Verifica in due passaggi{% endblock %}
+{% block contenuto %}
+<div class="auth">
+  <div class="box">
+    <h1>Verifica in due passaggi</h1>
+    <p class="sub">Inserisci il codice a 6 cifre mostrato dall'app di autenticazione sul telefono.</p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.codice, attrs={'autocomplete': 'one-time-code', 'inputmode': 'numeric', 'autofocus': True}) }}
+      <div class="btns"><button class="btn" type="submit">Verifica</button></div>
+    </form>
+    <p class="note"><a href="{{ url_for('auth.login') }}">Torna all'accesso</a></p>
+  </div>
+</div>
+{% endblock %}

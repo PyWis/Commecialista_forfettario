@@ -1,0 +1,107 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import badge_rischio %}
+{% block titolo %}Dashboard · {{ f.nome }}{% endblock %}
+{% block pagina %}
+{% set an = r.analisi %}
+<div class="an-head">
+  <h2 style="margin:0">Andamento {{ r.anno }}</h2>
+  <form method="get">
+    <label for="anno" class="hint" style="display:inline">Anno</label>
+    <select id="anno" name="anno" data-auto style="width:auto">
+      {% for y in r.anni %}<option value="{{ y }}" {{ 'selected' if y == r.anno }}>{{ y }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn ghost" type="submit">Mostra</button></noscript>
+  </form>
+</div>
+
+<div class="box soglia-box">
+  <div class="soglia-top">
+    <div>
+      <div class="sub">{{ 'Incassato nel ' ~ r.anno ~ ' a oggi' if an.corrente else 'Incassato nel ' ~ r.anno }} {{ badge_rischio(an) }}</div>
+      <div class="soglia-num">{{ an.incassato|euro0 }}<span>{{ an.percentuale|pct }} della soglia</span></div>
+    </div>
+    <div class="soglia-side">
+      {{ 'Margine prima della soglia' if an.margine >= 0 else 'Oltre la soglia di' }}
+      <strong>{{ an.margine|abs|euro0 }}</strong>
+    </div>
+  </div>
+  <div class="gauge {{ 'over100' if an.rischio == 'uscita' else 'over85' if an.rischio == 'superata' }}" role="img"
+       aria-label="Incassato {{ an.incassato|euro0 }} su soglia di {{ an.soglia|euro0 }}">
+    {% if an.pos_con_aperte %}<div class="g-proj" style="width: {{ an.pos_con_aperte }}%"></div>{% endif %}
+    <div class="g-fill" style="width: {{ an.pos_incassato }}%"></div>
+    <div class="g-mark" style="left: {{ an.pos_soglia }}%"><span>{{ an.soglia|k }}<em> soglia</em></span></div>
+    <div class="g-mark exit" style="left: {{ an.pos_uscita }}%"><span>{{ an.soglia_uscita|k }}<em> uscita immediata</em></span></div>
+    {% if an.pos_ritmo %}<div class="g-rr" style="left: {{ an.pos_ritmo }}%">ritmo attuale</div>{% endif %}
+  </div>
+  <div class="soglia-notes">
+    {% if an.corrente %}
+      <div><span>Al ritmo attuale, a fine anno</span><strong>{{ an.ritmo|euro0 }}</strong></div>
+      <div><span>Se incassi tutte le fatture aperte</span><strong>{{ an.con_aperte|euro0 }}</strong></div>
+    {% else %}
+      <div><span>Utilizzo della soglia</span><strong>{{ an.percentuale|pct }}</strong></div>
+      <div><span>Uscita immediata</span><strong>{{ an.soglia_uscita|euro0 }}</strong></div>
+    {% endif %}
+    <div><span>Soglia per il {{ r.anno }}</span><strong>{{ an.soglia|euro0 }}{{ ' (ridotta)' if an.soglia_ridotta }}</strong></div>
+  </div>
+  <p class="soglia-msg {{ 'warn' if an.rischio in ('uscita', 'superata', 'rischio') }}">{{ an.messaggio }}</p>
+</div>
+
+<div class="totals" style="margin-top: 20px">
+  <div class="total"><span>Fatturato {{ r.anno }}</span><strong>{{ r.fatturato_anno|euro0 }}</strong></div>
+  <div class="total"><span>Incassato {{ r.anno }}</span><strong>{{ r.incassato_anno|euro0 }}</strong></div>
+  <div class="total"><span>Da incassare (tutti gli anni)</span><strong>{{ r.crediti_aperti|euro0 }}</strong>
+    {% if r.scadute %}<small class="down">{{ r.scadute|length }} fatture scadute</small>{% endif %}</div>
+  <div class="total"><span>Tempo medio di incasso</span><strong>{{ r.tempo_medio ~ ' gg' if r.tempo_medio is not none else '–' }}</strong></div>
+</div>
+
+<div class="grid2">
+  <div class="box">
+    <h3>Mese per mese</h3>
+    <div class="legend"><span><i style="background: var(--prev)"></i>Fatturato</span><span><i style="background: var(--accent)"></i>Incassato</span></div>
+    <div class="mesi" role="img" aria-label="Fatturato e incassato per mese nel {{ r.anno }}">
+      {% for m in r.mesi %}
+        <div class="mese" title="{{ m.mese }}: fatturato {{ m.fatturato|euro0 }}, incassato {{ m.incassato|euro0 }}">
+          <div class="barre">
+            <div class="b f" style="height: {{ (m.fatturato / r.max_mese * 100) if r.max_mese else 0 }}%"></div>
+            <div class="b i" style="height: {{ (m.incassato / r.max_mese * 100) if r.max_mese else 0 }}%"></div>
+          </div>
+          <span>{{ m.mese }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="box">
+    <h3>Stima di tasse e contributi {{ r.anno }}</h3>
+    {% set t = r.tasse %}
+    <table class="kv"><tbody>
+      <tr><td>Incassato nel {{ r.anno }}</td><td>{{ t.incassato|euro }}</td></tr>
+      <tr><td>Reddito forfettario ({{ f.coefficiente|aliq }})</td><td>{{ t.reddito|euro }}</td></tr>
+      <tr><td>Contributi stimati ({{ f.inps|aliq }})</td><td>{{ t.contributi|euro }}</td></tr>
+      <tr><td>Imponibile dopo i contributi</td><td>{{ t.imponibile|euro }}</td></tr>
+      <tr><td>Imposta sostitutiva ({{ f.aliquota }}%)</td><td>{{ t.imposta|euro }}</td></tr>
+      <tr class="strong"><td>Netto stimato</td><td>{{ t.netto|euro }}</td></tr>
+    </tbody></table>
+    <p class="note">Da accantonare circa il {{ t.quota_accantonamento|pct }} di ogni incasso. Stima semplificata: considera dedotti
+      i contributi dello stesso anno e non tiene conto di acconti, saldi, minimali INPS o casse professionali.</p>
+  </div>
+</div>
+
+{% if r.scadute %}
+<div class="box">
+  <h3>Fatture scadute</h3>
+  <div class="scroll"><table class="data">
+    <thead><tr><th class="l">Fattura</th><th class="l">Cliente</th><th>Data</th><th>Giorni</th><th>Da incassare</th></tr></thead>
+    <tbody>
+    {% for x in r.scadute[:10] %}
+      <tr><td class="l"><a href="{{ url_for('f.scheda_fattura', fa_id=x.id) }}">{{ x.numero or 's.n.' }}</a></td>
+        <td class="l">{{ x.attivita.committente.denominazione }}</td><td>{{ x.data|data }}</td>
+        <td>{{ (oggi - x.data).days }}</td><td>{{ x.residuo|euro }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endif %}
+{% if r.da_verificare %}
+<p class="flash info">{{ r.da_verificare }} fatture hanno date ricostruite dall'importazione: <a href="{{ url_for('f.fatture', filtro='da_verificare') }}">verificale</a>.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}{{ a.nome }} · {{ g.forfettario.nome }}{% endblock %}
+{% block pagina %}
+<p class="crumb"><a href="{{ url_for('f.attivita') }}">Attività</a> · {{ a.nome }}</p>
+<div class="layout">
+  <div class="stack">
+    <div class="box">
+      <h2>Dati dell'attività</h2>
+      <form method="post" action="{{ url_for('f.scheda_attivita', aid=a.id) }}" novalidate>
+        {{ form.hidden_tag() }}<input type="hidden" name="_form" value="attivita">
+        {{ campo(form.nome) }}
+        {{ campo(form.committente_id) }}
+        <div class="field">
+          {{ form.completamento.label }}
+          <div class="range-row">{{ form.completamento(type='range', min=0, max=100, step=5, **{'data-out': 'compl-out'}) }}<span class="range-val" id="compl-out">{{ form.completamento.data }}%</span></div>
+        </div>
+        {{ campo(form.importo) }}
+        {{ campo(form.chiusa) }}
+        <div class="btns"><button class="btn" type="submit">Salva</button></div>
+      </form>
+      <p class="note">{{ pulsante_post(url_for('f.elimina_attivita', aid=a.id), 'Elimina attività' ~ ((' e la sua fattura' if a.fatture|length == 1 else ' e le sue ' ~ a.fatture|length ~ ' fatture') if a.fatture else ''), 'link danger', 'Conferma eliminazione') }}</p>
+    </div>
+  </div>
+
+  <div class="stack">
+    <div class="box">
+      <h2>Emetti fattura</h2>
+      <p class="sub">Già fatturato {{ a.fatturato|euro }} su {{ a.importo|euro }} · da fatturare {{ a.da_fatturare|euro }}</p>
+      <form method="post" action="{{ url_for('f.emetti_fattura', aid=a.id) }}" novalidate>
+        {{ nuova.hidden_tag() }}
+        <div class="row2">{{ campo(nuova.numero, hint="Proposto: successivo dell'anno") }}{{ campo(nuova.data) }}</div>
+        {{ campo(nuova.importo, hint="Per un acconto inserisci solo la parte che stai fatturando") }}
+        {{ campo(nuova.incassata) }}
+        {{ campo(nuova.data_incasso) }}
+        {{ campo(nuova.chiudi) }}
+        <button class="btn" type="submit">Emetti fattura</button>
+      </form>
+    </div>
+
+    <div class="box">
+      <h2>Fatture dell'attività</h2>
+      {% for fa in a.fatture %}
+        <div class="item">
+          <div>
+            <div class="name"><a href="{{ url_for('f.scheda_fattura', fa_id=fa.id) }}">Fattura {{ fa.numero or 's.n.' }}</a> del {{ fa.data|data }}
+              {% if fa.da_verificare %}<span class="badge amber">date da verificare</span>{% endif %}</div>
+            <div class="sublist">
+              {% for i in fa.incassi %}<div>Incassati {{ i.importo|euro }} il {{ i.data|data }}</div>{% else %}<div>Nessun incasso</div>{% endfor %}
+            </div>
+          </div>
+          <div class="amount">{{ fa.importo|euro }}
+            <small>{% if fa.residuo > 0 %}da incassare {{ fa.residuo|euro }}{% else %}incassata{% endif %}</small></div>
+        </div>
+      {% else %}
+        <p class="empty">Nessuna fattura emessa.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

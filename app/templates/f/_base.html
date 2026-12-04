@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block contenuto %}
+{% set fz = g.forfettario %}
+{% if current_user.is_studio %}
+<p class="crumb"><a href="{{ url_for('studio.portafoglio') }}">Clienti dello studio</a> · <a href="{{ url_for('studio.scheda', fid=fz.id) }}">anagrafica</a></p>
+{% endif %}
+<header class="top">
+  <div>
+    <h1>{{ fz.nome }}</h1>
+    <p class="sub">Regime forfettario · imposta {{ fz.aliquota }}% · coefficiente {{ fz.coefficiente|aliq }}</p>
+  </div>
+</header>
+<nav class="tabs" aria-label="Sezioni">
+  {% for ep, etichetta in [('f.dashboard', 'Dashboard'), ('f.committenti', 'Clienti'), ('f.attivita', 'Attività'),
+                          ('f.fatture', 'Fatture'), ('f.incassi', 'Incassi'), ('f.impostazioni', 'Impostazioni e backup')] %}
+    {% set on = request.endpoint == ep or (ep == 'f.attivita' and request.endpoint == 'f.scheda_attivita')
+                or (ep == 'f.fatture' and request.endpoint == 'f.scheda_fattura') %}
+    <a class="tab" href="{{ url_for(ep) }}" {% if on %}aria-current="page" aria-selected="true"{% endif %}>{{ etichetta }}</a>
+  {% endfor %}
+</nav>
+{% block pagina %}{% endblock %}
+{% endblock %}

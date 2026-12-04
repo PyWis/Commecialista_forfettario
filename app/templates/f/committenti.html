@@ -1,0 +1,50 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}Clienti · {{ g.forfettario.nome }}{% endblock %}
+{% block pagina %}
+<div class="layout">
+  <div class="box">
+    <h2>{{ 'Modifica cliente' if c else 'Nuovo cliente' }}</h2>
+    <form method="post" action="{{ url_for('f.committenti', cid=c.id) if c else url_for('f.committenti') }}" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.tipo) }}
+      {{ campo(form.azienda, tipi="it estero") }}
+      {{ campo(form.piva, hint="11 cifre, viene verificata la cifra di controllo", tipi="it") }}
+      {{ campo(form.cf, hint="Obbligatorio per i privati", tipi="it privato") }}
+      <div class="row2" data-tipi="estero">{{ campo(form.paese) }}{{ campo(form.id_estero) }}</div>
+      <div class="row2">{{ campo(form.nome) }}{{ campo(form.cognome) }}</div>
+      {{ campo(form.email, attrs={'type': 'email'}) }}
+      <div class="btns">
+        <button class="btn" type="submit">Salva cliente</button>
+        {% if c %}<a class="btn ghost" href="{{ url_for('f.committenti') }}">Annulla</a>{% endif %}
+      </div>
+    </form>
+  </div>
+  <div class="box">
+    <div class="list-head">
+      <h2>Elenco clienti</h2>
+      <form method="get" class="filters"><input class="search" type="text" name="q" value="{{ q }}" placeholder="Cerca…" aria-label="Cerca"></form>
+    </div>
+    {% for x in lista %}
+      <div class="item">
+        <div>
+          <div class="name">{{ x.denominazione }} {% if x.tipo != 'it' %}<span class="badge muted">{{ tipi[x.tipo] }}</span>{% endif %}</div>
+          <div class="meta">
+            {% if x.piva %}P.IVA {{ x.piva }}{% endif %}{% if x.cf %} · CF {{ x.cf }}{% endif %}
+            {% if x.tipo == 'estero' %}{{ x.paese }} {{ x.id_estero }}{% endif %}
+            {% if x.tipo != 'privato' and (x.nome or x.cognome) %} · {{ x.nome }} {{ x.cognome }}{% endif %}
+            {% if x.email %} · {{ x.email }}{% endif %}
+          </div>
+          <div class="meta">{{ conteggi.get(x.id, 0) }} attività</div>
+        </div>
+        <div class="actions">
+          <a class="link" href="{{ url_for('f.committenti', cid=x.id) }}" style="padding:4px 6px">Modifica</a>
+          {% if not conteggi.get(x.id) %}{{ pulsante_post(url_for('f.elimina_committente', cid=x.id), 'Elimina', 'link danger', 'Conferma eliminazione') }}{% endif %}
+        </div>
+      </div>
+    {% else %}
+      <p class="empty">{{ 'Nessun risultato.' if q else 'Nessun cliente. Aggiungi il primo con il modulo.' }}</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

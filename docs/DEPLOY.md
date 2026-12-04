@@ -347,8 +347,8 @@ pubblica):
 docker compose run --rm app flask crea-admin --email titolare@studiorossi.it --nome "Mario Rossi"
 ```
 
-Il comando invia l'email di attivazione (o stampa un link valido 24 ore se l'SMTP non è ancora
-configurato). Al primo accesso il titolare:
+Il comando invia l'email di attivazione e stampa comunque il link (valido 72 ore), utile se
+l'SMTP non è ancora configurato. Al primo accesso il titolare:
 
 1. imposta la password;
 2. **attiva l'autenticazione a due fattori** (obbligatoria per gli utenti dello studio);
@@ -622,8 +622,8 @@ Configurate SPF, DKIM e DMARC per il dominio mittente, oppure usate un servizio 
 
 ## Appendice A — Requisiti che l'applicazione deve rispettare
 
-L'installazione descritta presuppone che l'applicazione Flask (in sviluppo) rispetti questo contratto.
-Va verificato prima di ogni rilascio.
+L'installazione descritta presuppone che l'applicazione Flask rispetti questo contratto (verificato
+dai test automatici in `tests/`). Va ricontrollato prima di ogni rilascio.
 
 | Requisito | Dettaglio |
 |---|---|
@@ -633,7 +633,7 @@ Va verificato prima di ogni rilascio.
 | Proxy | `ProxyFix` attivo (l'app è dietro Caddy) per HTTPS e IP reali; cookie `Secure`, `HttpOnly`, `SameSite=Lax` |
 | Migrazioni | Flask-Migrate/Alembic: `flask db upgrade` idempotente |
 | Health check | `GET /healthz` → 200 se il database risponde, senza autenticazione e senza dati sensibili |
-| Comandi CLI | `flask crea-admin --email --nome`, `flask test-email --to` |
+| Comandi CLI | `flask crea-admin --email --nome`, `flask test-email --to` (e `flask dati-demo`, **solo** per installazioni di prova) |
 | File caricati | Salvati solo in `UPLOAD_DIR`, mai nel database o nell'immagine |
 | Log | Su stdout/stderr (raccolti da Docker); mai password, token o dati fiscali completi nei log |
 | Versione | Rilasci con tag git `vX.Y.Z`; modifiche al database sempre tramite migrazione |

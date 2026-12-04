@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titolo %}Registro operazioni{% endblock %}
+{% block contenuto %}
+<h1>Registro operazioni</h1>
+<p class="sub">Ultime 300 operazioni: accessi, modifiche ed esportazioni, con autore e indirizzo IP.
+  {% if request.args.get('forfettario') %}<a href="{{ url_for('studio.registro') }}">Mostra tutto</a>{% endif %}</p>
+<div class="box" style="margin-top: 16px">
+  <div class="scroll">
+  <table class="data">
+    <thead><tr><th class="l">Quando</th><th class="l">Utente</th><th class="l">Cliente</th><th class="l">Azione</th><th class="l">Dettaglio</th><th class="l">IP</th></tr></thead>
+    <tbody>
+    {% for v in voci %}
+      <tr>
+        <td class="l">{{ v.quando.strftime('%d/%m/%Y %H:%M') if v.quando else '' }}</td>
+        <td class="l">{{ v.utente.email if v.utente else '–' }}</td>
+        <td class="l">{% if v.forfettario %}<a href="{{ url_for('studio.registro', forfettario=v.forfettario_id) }}">{{ v.forfettario.nome }}</a>{% else %}–{% endif %}</td>
+        <td class="l">{{ v.azione }}{% if v.oggetto %} <small>{{ v.oggetto }}</small>{% endif %}</td>
+        <td class="l">{{ v.descrizione }}</td>
+        <td class="l"><small>{{ v.ip }}</small></td>
+      </tr>
+    {% else %}
+      <tr><td class="l" colspan="6">Nessuna operazione registrata.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

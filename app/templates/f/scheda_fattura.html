@@ -1,0 +1,40 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}Fattura {{ fa.numero }} · {{ g.forfettario.nome }}{% endblock %}
+{% block pagina %}
+<p class="crumb"><a href="{{ url_for('f.fatture') }}">Fatture</a> ·
+  <a href="{{ url_for('f.scheda_attivita', aid=fa.attivita_id) }}">{{ fa.attivita.nome }}</a> ({{ fa.attivita.committente.denominazione }})</p>
+<div class="grid2">
+  <div class="box">
+    <h2>Fattura {{ fa.numero or 's.n.' }}</h2>
+    {% if fa.stimata %}<p class="flash info">Data ricostruita dall'importazione: correggila e salva per confermarla.</p>{% endif %}
+    <form method="post" action="{{ url_for('f.scheda_fattura', fa_id=fa.id) }}" novalidate>
+      {{ form.hidden_tag() }}
+      <div class="row2">{{ campo(form.numero) }}{{ campo(form.data) }}</div>
+      {{ campo(form.importo) }}
+      <div class="btns"><button class="btn" type="submit">Salva</button></div>
+    </form>
+    <p class="note">{{ pulsante_post(url_for('f.elimina_fattura', fa_id=fa.id), 'Elimina fattura', 'link danger', 'Conferma eliminazione') }}</p>
+  </div>
+  <div class="box">
+    <h2>Incassi</h2>
+    <table class="kv"><tbody>
+      {% for i in fa.incassi %}
+        <tr><td>{{ i.data|data }} {% if i.stimata %}<span class="badge muted">da verificare</span>{% endif %}
+          {{ pulsante_post(url_for('f.elimina_incasso', iid=i.id), 'Elimina', 'link danger', 'Conferma') }}</td><td>{{ i.importo|euro }}</td></tr>
+      {% else %}
+        <tr><td>Nessun incasso registrato</td><td></td></tr>
+      {% endfor %}
+      <tr class="strong"><td>Da incassare</td><td>{{ fa.residuo|euro }}</td></tr>
+    </tbody></table>
+    {% if fa.residuo > 0 %}
+    <h3 style="margin-top: 18px">Registra un incasso</h3>
+    <form method="post" action="{{ url_for('f.registra_incasso', fa_id=fa.id) }}" novalidate>
+      {{ inc.hidden_tag() }}
+      <div class="row2">{{ campo(inc.data) }}{{ campo(inc.importo) }}</div>
+      <button class="btn" type="submit">Registra incasso</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

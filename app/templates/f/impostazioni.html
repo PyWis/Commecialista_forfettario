@@ -1,0 +1,52 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo %}
+{% block titolo %}Impostazioni · {{ f.nome }}{% endblock %}
+{% block pagina %}
+<div class="grid2">
+  <div class="box">
+    <h2>Parametri fiscali</h2>
+    {% if current_user.is_studio %}
+      <form method="post" novalidate>
+        {{ form.hidden_tag() }}
+        {{ campo(form.inizio_attivita, hint="Nell'anno di apertura la soglia viene ridotta in proporzione.") }}
+        <div class="row2">{{ campo(form.aliquota) }}{{ campo(form.coefficiente) }}</div>
+        <div class="row2">{{ campo(form.inps) }}{{ campo(form.giorni_pagamento) }}</div>
+        <button class="btn" type="submit">Salva parametri</button>
+      </form>
+    {% else %}
+      <table class="kv"><tbody>
+        <tr><td>Apertura partita IVA</td><td>{{ f.inizio_attivita|data }}</td></tr>
+        <tr><td>Imposta sostitutiva</td><td>{{ f.aliquota }}%</td></tr>
+        <tr><td>Coefficiente di redditività</td><td>{{ f.coefficiente|aliq }}</td></tr>
+        <tr><td>Aliquota contributiva</td><td>{{ f.inps|aliq }}</td></tr>
+        <tr><td>Termine di pagamento</td><td>{{ f.giorni_pagamento }} giorni</td></tr>
+      </tbody></table>
+      <p class="note">I parametri sono impostati dallo studio. Se qualcosa non torna, contatta il tuo commercialista.</p>
+    {% endif %}
+  </div>
+
+  <div class="box">
+    <h2>Esporta i dati</h2>
+    <p class="sub">I dati restano tuoi: puoi scaricarli quando vuoi.</p>
+    <div class="btns">
+      <a class="btn ghost" href="{{ url_for('f.esporta_json') }}">Backup completo (JSON)</a>
+      <a class="btn ghost" href="{{ url_for('f.esporta_fatture') }}">Fatture in CSV</a>
+      <a class="btn ghost" href="{{ url_for('f.esporta_incassi') }}">Incassi in CSV</a>
+    </div>
+
+    <h3 style="margin-top: 22px">Importa dalla versione nel browser</h3>
+    {% if archivio_vuoto %}
+      <p class="hint">Carica il file JSON esportato da Forfé (pagina «Impostazioni e backup» dell'app nel browser).
+        Sono supportate entrambe le versioni del formato.</p>
+      <form method="post" action="{{ url_for('f.importa_json') }}" enctype="multipart/form-data" novalidate>
+        {{ importa.hidden_tag() }}
+        {{ campo(importa.file, attrs={'accept': '.json,application/json'}) }}
+        {% if current_user.is_studio %}{{ campo(importa.applica_parametri) }}{% endif %}
+        <button class="btn" type="submit">Importa</button>
+      </form>
+    {% else %}
+      <p class="hint">L'importazione è disponibile solo quando l'archivio è vuoto, per evitare duplicati.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

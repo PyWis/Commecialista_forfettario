@@ -9,7 +9,7 @@ WORKDIR /app
 
 # Dipendenze prima del codice: la cache di Docker evita reinstallazioni a ogni modifica
 COPY requirements.txt .
-RUN pip install -r requirements.txt gunicorn
+RUN pip install -r requirements.txt
 
 COPY . .
 

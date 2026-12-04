@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}Collaboratori{% endblock %}
+{% block contenuto %}
+<h1>Utenti dello studio</h1>
+<p class="sub">Titolari e collaboratori vedono tutti i clienti dello studio. Solo i titolari gestiscono utenti e registro.</p>
+<div class="layout" style="margin-top: 20px">
+  <div class="box">
+    <h2>Invita un collaboratore</h2>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.nome) }}
+      {{ campo(form.email, attrs={'type': 'email'}) }}
+      {{ campo(form.ruolo) }}
+      <button class="btn" type="submit">Invia invito</button>
+    </form>
+  </div>
+  <div class="box">
+    <h2>Utenti</h2>
+    <div class="scroll">
+    <table class="data">
+      <thead><tr><th class="l">Nome</th><th class="l">Ruolo</th><th class="l">Stato</th><th class="l">2FA</th><th class="l">Ultimo accesso</th><th></th></tr></thead>
+      <tbody>
+      {% for u in utenti %}
+        <tr class="{{ 'off' if not u.attivo }}">
+          <td class="l">{{ u.nome }}<br><small>{{ u.email }}</small></td>
+          <td class="l">{{ etichette[u.ruolo] }}</td>
+          <td class="l"><span class="badge {{ 'muted' if u.stato != 'attivo' }}">{{ u.stato }}</span></td>
+          <td class="l">{{ 'sì' if u.totp_attivo else 'no' }}</td>
+          <td class="l">{{ u.ultimo_accesso.strftime('%d/%m/%Y %H:%M') if u.ultimo_accesso else '–' }}</td>
+          <td>
+            {% if u.id != current_user.id %}
+              {% if u.stato == 'invitato' %}{{ pulsante_post(url_for('studio.utente_azione', uid=u.id, azione='reinvita'), 'Reinvia invito') }}{% endif %}
+              {% if u.totp_attivo %}{{ pulsante_post(url_for('studio.utente_azione', uid=u.id, azione='reset2fa'), 'Reimposta 2FA', 'link', 'Conferma') }}{% endif %}
+              {% if u.attivo %}{{ pulsante_post(url_for('studio.utente_azione', uid=u.id, azione='disattiva'), 'Disattiva', 'link danger', 'Conferma') }}
+              {% else %}{{ pulsante_post(url_for('studio.utente_azione', uid=u.id, azione='riattiva'), 'Riattiva') }}{% endif %}
+            {% else %}<small>tu</small>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

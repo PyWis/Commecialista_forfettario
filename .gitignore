@@ -6,3 +6,8 @@ deploy/.env
 __pycache__/
 *.pyc
 .venv/
+
+# Sviluppo locale
+*.db
+uploads/
+.pytest_cache/
