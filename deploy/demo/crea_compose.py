@@ -7,8 +7,7 @@ Uso:
     python deploy/demo/crea_compose.py --dominio demo.esempio.it --rete-proxy altro_progetto_default \
         --commit $(git rev-parse HEAD) > demo.yml
 
-I segreti (SECRET_KEY, POSTGRES_PASSWORD) si passano come variabili d'ambiente del progetto,
-mai nel file. Vedi docs/DEMO.md.
+I segreti li genera la VPS al primo avvio (servizio "segreti"). Vedi docs/DEMO.md.
 """
 import argparse
 import base64
@@ -47,14 +46,14 @@ USER forfe
 
 COMPOSE = """\
 # DEMO pubblica di Forfé (dati fittizi, azzerati ogni notte). Generato da deploy/demo/crea_compose.py
+# I segreti (SECRET_KEY, password del database) li genera il servizio "segreti" al primo avvio,
+# nel volume "segreti": non compaiono né qui né nell'Environment del progetto.
 name: {progetto}
 
 x-env: &env
   FLASK_APP: wsgi:app
   DEMO: "1"
   DEMO_PASSWORD: ${{DEMO_PASSWORD:-ForfeDemo-2026}}
-  SECRET_KEY: ${{SECRET_KEY:?SECRET_KEY obbligatoria}}
-  DATABASE_URL: postgresql+psycopg://forfe:${{POSTGRES_PASSWORD:?POSTGRES_PASSWORD obbligatoria}}@db:5432/forfe
   BASE_URL: https://{dominio}
   STUDIO_NOME: ${{STUDIO_NOME:-Studio Demo}}
   SDI_PROVIDER: simulato
@@ -66,15 +65,38 @@ x-build: &build
   dockerfile_inline: |
 {dockerfile}
 services:
+  segreti:
+    build: *build
+    image: forfe-demo:{versione}
+    user: "0"
+    restart: "no"
+    volumes:
+      - segreti:/segreti
+    command:
+      - python
+      - -c
+      - |
+        import os, secrets
+        for nome, n in (("secret_key", 32), ("db_password", 24)):
+            p = "/segreti/" + nome
+            if not os.path.exists(p):
+                with open(p, "w") as fh:
+                    fh.write(secrets.token_hex(n))
+            os.chmod(p, 0o444)
+
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    depends_on:
+      segreti:
+        condition: service_completed_successfully
     environment:
       POSTGRES_USER: forfe
-      POSTGRES_PASSWORD: ${{POSTGRES_PASSWORD}}
+      POSTGRES_PASSWORD_FILE: /segreti/db_password
       POSTGRES_DB: forfe
     volumes:
       - db_data:/var/lib/postgresql/data
+      - segreti:/segreti:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U forfe -d forfe"]
       interval: 10s
@@ -93,10 +115,13 @@ services:
       - sh
       - -c
       - |
+        export SECRET_KEY="$$(cat /segreti/secret_key)"
+        export DATABASE_URL="postgresql+psycopg://forfe:$$(cat /segreti/db_password)@db:5432/forfe"
         flask db upgrade && (flask demo-prepara || (flask dati-demo && flask demo-prepara)) &&
         exec gunicorn wsgi:app --bind 0.0.0.0:8000 --workers 2 --timeout 60 --forwarded-allow-ips '*' --access-logfile -
     volumes:
       - uploads:/app/uploads
+      - segreti:/segreti:ro
     networks:
       default: {{}}
       proxy:
@@ -119,10 +144,13 @@ services:
     environment: *env
     volumes:
       - uploads:/app/uploads
+      - segreti:/segreti:ro
     command:
       - sh
       - -c
       - |
+        export SECRET_KEY="$$(cat /segreti/secret_key)"
+        export DATABASE_URL="postgresql+psycopg://forfe:$$(cat /segreti/db_password)@db:5432/forfe"
         while true; do
           if [ "$$(date +%H%M)" = "0330" ]; then
             flask demo-azzera --si && flask db upgrade && flask dati-demo && flask demo-prepara
@@ -139,6 +167,7 @@ networks:
 volumes:
   db_data:
   uploads:
+  segreti:
 """
 
 

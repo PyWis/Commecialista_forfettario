@@ -15,10 +15,11 @@ Con `DEMO=1`:
 
 ## Pubblicazione su una VPS Hostinger con Docker Manager
 
-Il file `deploy/demo/crea_compose.py` genera un compose con tre servizi:
+Il file `deploy/demo/crea_compose.py` genera un compose con quattro servizi:
 
 | Servizio | Ruolo |
 |---|---|
+| `segreti` | Al primo avvio genera la chiave dell'app e la password del database. |
 | `db` | PostgreSQL |
 | `app` | L'applicazione. L'immagine si costruisce sulla VPS dal commit GitHub indicato. |
 | `reset` | Alle 03:30 azzera tutto e ricrea dati e accessi demo. |
@@ -41,8 +42,15 @@ demo.esempio.it {
 }
 ```
 
-Nell'«Environment» del progetto vanno impostati `SECRET_KEY` (64 caratteri esadecimali) e
-`POSTGRES_PASSWORD`. Facoltativi: `DEMO_PASSWORD` e `STUDIO_NOME`.
+I segreti (`SECRET_KEY` e la password del database) li genera il servizio `segreti` al primo avvio,
+nel volume `segreti`: non stanno nel compose né nell'«Environment». Lì si possono impostare solo
+`DEMO_PASSWORD` e `STUDIO_NOME`, entrambi facoltativi.
+
+Per un comando `flask` a mano dentro il container, carica prima i segreti:
+
+```bash
+docker exec -it forfe-demo-app-1 sh -c 'export SECRET_KEY="$(cat /segreti/secret_key)" DATABASE_URL="postgresql+psycopg://forfe:$(cat /segreti/db_password)@db:5432/forfe"; flask --help'
+```
 
 Per pubblicare una nuova versione, rigenera il compose con il nuovo commit e sostituisci il progetto.
 Il database della demo resta, e le migrazioni partono all'avvio.
