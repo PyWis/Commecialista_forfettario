@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titolo %}Link non valido{% endblock %}
+{% block contenuto %}
+<div class="auth">
+  <div class="box">
+    <h1>Link non valido</h1>
+    <p>Il link è scaduto oppure è già stato usato.</p>
+    <p>Se avevi già scelto una password usa <a href="{{ url_for('auth.password_dimenticata') }}">Password dimenticata</a>;
+       se è un invito, chiedi allo studio di inviartene uno nuovo.</p>
+    <p><a href="{{ url_for('auth.login') }}">Vai all'accesso</a></p>
+  </div>
+</div>
+{% endblock %}

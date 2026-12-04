@@ -1,0 +1,56 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo %}
+{% block titolo %}Attività · {{ g.forfettario.nome }}{% endblock %}
+{% block pagina %}
+<div class="layout">
+  <div class="box">
+    <h2>Nuova attività</h2>
+    {% if form.committente_id.choices %}
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.nome) }}
+      {{ campo(form.committente_id) }}
+      <div class="field">
+        {{ form.completamento.label }}
+        <div class="range-row">{{ form.completamento(type='range', min=0, max=100, step=5, **{'data-out': 'compl-out'}) }}<span class="range-val" id="compl-out">{{ form.completamento.data or 0 }}%</span></div>
+      </div>
+      {{ campo(form.importo, hint="Puoi fatturarlo in una o più volte, per esempio acconto e saldo") }}
+      <button class="btn" type="submit">Salva attività</button>
+    </form>
+    {% else %}
+      <p>Per creare un'attività serve prima un cliente.</p>
+      <a class="btn" href="{{ url_for('f.committenti') }}">Aggiungi un cliente</a>
+    {% endif %}
+  </div>
+  <div class="box">
+    <div class="list-head">
+      <h2>Elenco attività</h2>
+      <div class="filters">
+        {% for k, v in [('aperte', 'Aperte'), ('chiuse', 'Chiuse'), ('tutte', 'Tutte')] %}
+          <a class="btn {{ '' if filtro == k else 'ghost' }}" style="padding: 5px 12px" href="{{ url_for('f.attivita', stato=k) }}">{{ v }}</a>
+        {% endfor %}
+      </div>
+    </div>
+    {% if lista %}
+    <div class="totals" style="grid-template-columns: repeat(3, 1fr)">
+      <div class="total"><span>Valore</span><strong>{{ totali.importo|euro0 }}</strong></div>
+      <div class="total"><span>Maturato</span><strong>{{ totali.maturato|euro0 }}</strong></div>
+      <div class="total"><span>Da fatturare</span><strong>{{ totali.da_fatturare|euro0 }}</strong></div>
+    </div>
+    {% endif %}
+    {% for a in lista %}
+      <div class="item">
+        <div>
+          <div class="name"><a href="{{ url_for('f.scheda_attivita', aid=a.id) }}">{{ a.nome }}</a>
+            {% if a.chiusa %}<span class="badge muted">chiusa</span>{% endif %}</div>
+          <div class="meta">{{ a.committente.denominazione }}{% if a.creata %} · dal {{ a.creata|data }}{% endif %}</div>
+        </div>
+        <div class="amount">{{ a.importo|euro }}<small>fatturato {{ a.fatturato|euro0 }} · incassato {{ a.incassato|euro0 }}</small></div>
+        <div class="bar"><div class="track"><div class="fill" style="width: {{ a.completamento }}%"></div></div><span class="pct">{{ a.completamento }}%</span></div>
+      </div>
+    {% else %}
+      <p class="empty">Nessuna attività {{ 'aperta' if filtro == 'aperte' else 'chiusa' if filtro == 'chiuse' else '' }}.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "f/_base.html" %}
+{% block titolo %}Incassi · {{ g.forfettario.nome }}{% endblock %}
+{% block pagina %}
+<div class="box">
+  <h2>Incassi</h2>
+  <p class="sub">Il regime forfettario segue il principio di cassa: la soglia si calcola sugli incassi dell'anno. Gli incassi si registrano dalla scheda della fattura.</p>
+  {% for anno, lista in per_anno.items() %}
+    <div class="year-head"><h3>{{ anno }}</h3><span class="year-tot">{{ lista|sum(attribute='importo')|euro }}</span></div>
+    {% for i in lista %}
+      <div class="item">
+        <div>
+          <div class="name">{{ i.data|data }} · {{ i.fattura.attivita.committente.denominazione }}
+            {% if i.stimata %}<span class="badge muted">data da verificare</span>{% endif %}</div>
+          <div class="meta"><a href="{{ url_for('f.scheda_fattura', fa_id=i.fattura_id) }}">Fattura {{ i.fattura.numero or 's.n.' }} del {{ i.fattura.data|data }}</a> · {{ i.fattura.attivita.nome }}</div>
+        </div>
+        <div class="amount">{{ i.importo|euro }}</div>
+      </div>
+    {% endfor %}
+  {% else %}
+    <p class="empty">Nessun incasso registrato.</p>
+  {% endfor %}
+</div>
+{% endblock %}

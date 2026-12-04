@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macro.html" import badge_rischio, barra_soglia %}
+{% block titolo %}Clienti dello studio{% endblock %}
+{% block contenuto %}
+<div class="list-head">
+  <div>
+    <h1>Clienti forfettari</h1>
+    <p class="sub">Situazione della soglia {{ anno }} a oggi, ordinata per urgenza.</p>
+  </div>
+  <a class="btn" href="{{ url_for('studio.nuovo_forfettario') }}">Nuovo cliente</a>
+</div>
+
+<div class="totals">
+  <div class="total"><span>Clienti</span><strong>{{ righe|length }}</strong></div>
+  <div class="total"><span>Oltre 100.000 € o soglia superata</span><strong>{{ conteggi.get('uscita', 0) + conteggi.get('superata', 0) }}</strong></div>
+  <div class="total"><span>A rischio entro fine anno</span><strong>{{ conteggi.get('rischio', 0) }}</strong></div>
+  <div class="total"><span>Oltre l'80% della soglia</span><strong>{{ conteggi.get('attenzione', 0) }}</strong></div>
+</div>
+
+<div class="box">
+  {% if righe %}
+  <div class="scroll">
+    <table class="data">
+      <thead><tr>
+        <th class="l">Cliente</th><th class="l">Stato</th><th>Incassato {{ anno }}</th><th>Soglia</th>
+        <th>Proiezione fine anno</th><th>Da incassare</th><th>Scadute</th><th class="l">Accesso</th>
+      </tr></thead>
+      <tbody>
+      {% for r in righe %}
+        {% set f = r.forfettario %}{% set u = f.utente_cliente %}
+        <tr class="{{ 'off' if not f.attivo }}">
+          <td class="l"><a href="{{ url_for('f.dashboard', fid=f.id) }}">{{ f.nome }}</a>
+            {% if not f.attivo %}<span class="badge muted">non attivo</span>{% endif %}
+            <br><small><a href="{{ url_for('studio.scheda', fid=f.id) }}">anagrafica</a></small></td>
+          <td class="l">{{ badge_rischio(r.analisi) }}</td>
+          <td>{{ r.analisi.incassato|euro0 }}</td>
+          <td>{{ barra_soglia(r.analisi) }}</td>
+          <td>{{ r.analisi.ritmo|euro0 if r.analisi.ritmo is not none else '–' }}</td>
+          <td>{{ r.crediti_aperti|euro0 }}</td>
+          <td>{% if r.scadute %}<span class="badge warn">{{ r.scadute }}</span>{% else %}–{% endif %}</td>
+          <td class="l">{% if u %}<span class="badge {{ 'muted' if u.stato != 'attivo' }}">{{ u.stato }}</span>{% else %}<span class="badge muted">nessuno</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="empty">Nessun cliente ancora. <a href="{{ url_for('studio.nuovo_forfettario') }}">Aggiungi il primo</a>.</p>
+  {% endif %}
+  <p class="note">
+    {% if tutti %}<a href="{{ url_for('studio.portafoglio') }}">Nascondi i clienti non attivi</a>
+    {% else %}<a href="{{ url_for('studio.portafoglio', tutti=1) }}">Mostra anche i clienti non attivi</a>{% endif %}
+    · La proiezione è l'incassato al ritmo attuale riportato a fine anno.
+  </p>
+</div>
+{% endblock %}

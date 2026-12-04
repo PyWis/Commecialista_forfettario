@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}Il tuo account{% endblock %}
+{% block contenuto %}
+<h1>Il tuo account</h1>
+<p class="sub">{{ current_user.email }}</p>
+<div class="grid2" style="margin-top: 20px">
+  <div class="box">
+    <h2>Cambia password</h2>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.attuale, attrs={'autocomplete': 'current-password'}) }}
+      {{ campo(form.password, hint="Almeno " ~ config.PASSWORD_MIN ~ " caratteri.", attrs={'autocomplete': 'new-password'}) }}
+      {{ campo(form.conferma, attrs={'autocomplete': 'new-password'}) }}
+      <div class="btns"><button class="btn" type="submit">Aggiorna password</button></div>
+    </form>
+  </div>
+  <div class="box">
+    <h2>Verifica in due passaggi</h2>
+    {% if current_user.totp_attivo %}
+      <p><span class="badge">Attiva</span></p>
+      {% if current_user.is_studio %}
+        <p class="note">Obbligatoria per gli utenti dello studio. Se cambi telefono, chiedi al titolare dello studio di reimpostarla.</p>
+      {% else %}
+        {{ pulsante_post(url_for('auth.account_2fa_disattiva'), 'Disattiva', 'btn danger', 'Conferma: disattiva') }}
+      {% endif %}
+    {% else %}
+      <p>Aggiunge un codice dal telefono oltre alla password. Consigliata.</p>
+      <a class="btn" href="{{ url_for('auth.account_2fa') }}">Attiva</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

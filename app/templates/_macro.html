@@ -1,0 +1,32 @@
+{% macro campo(f, hint=None, tipi=None, attrs={}) %}
+<div class="field{% if f.type == 'BooleanField' %} check{% endif %}" id="wrap-{{ f.id }}"{% if tipi %} data-tipi="{{ tipi }}"{% endif %}>
+  {% if f.type == 'BooleanField' %}
+    {{ f(**attrs) }} {{ f.label }}
+  {% else %}
+    {{ f.label }}
+    {% if f.type == 'DateField' %}{{ f(type='date', **attrs) }}
+    {% elif f.type == 'ImportoField' %}{{ f(inputmode='decimal', autocomplete='off', **attrs) }}
+    {% else %}{{ f(**attrs) }}{% endif %}
+  {% endif %}
+  {% if hint %}<div class="hint">{{ hint }}</div>{% endif %}
+  {% for e in f.errors %}<p class="error">{{ e }}</p>{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro pulsante_post(url, etichetta, classe='link', conferma=None) %}
+<form class="inline" method="post" action="{{ url }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button class="{{ classe }}" type="submit"{% if conferma %} data-conferma="{{ conferma }}"{% endif %}>{{ etichetta }}</button>
+</form>
+{% endmacro %}
+
+{% macro badge_rischio(an) %}
+<span class="badge rischio-{{ an.rischio }}">{{ an.etichetta_rischio }}</span>
+{% endmacro %}
+
+{% macro barra_soglia(an) %}
+<div class="mini-bar">
+  <div class="track"><div class="fill rischio-{{ an.rischio }}" style="width: {{ [an.percentuale, 100]|min }}%"></div></div>
+  <span class="pct">{{ an.percentuale|pct }}</span>
+</div>
+{% endmacro %}

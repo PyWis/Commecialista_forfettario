@@ -1,0 +1,13 @@
+# Segreti di installazione
+deploy/.env
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Sviluppo locale
+*.db
+uploads/
+.pytest_cache/

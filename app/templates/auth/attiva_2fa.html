@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macro.html" import campo %}
+{% block titolo %}Attiva la verifica in due passaggi{% endblock %}
+{% block contenuto %}
+<div class="auth">
+  <div class="box">
+    <h1>Verifica in due passaggi</h1>
+    {% if al_login %}
+      <p class="sub">Per proteggere i dati dei clienti, gli utenti dello studio devono attivarla al primo accesso.</p>
+    {% else %}
+      <p class="sub">Aggiunge un codice dal telefono oltre alla password.</p>
+    {% endif %}
+    <ol>
+      <li>Apri un'app di autenticazione (Google Authenticator, Microsoft Authenticator, 1Password, Aegis…).</li>
+      <li>Inquadra il codice QR, oppure inserisci a mano la chiave qui sotto.</li>
+      <li>Scrivi il codice a 6 cifre che compare nell'app.</li>
+    </ol>
+    <img class="qr" src="{{ qr }}" alt="Codice QR per l'app di autenticazione">
+    <p class="hint" style="text-align:center">Chiave: <code>{{ segreto }}</code></p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.codice, attrs={'autocomplete': 'one-time-code', 'inputmode': 'numeric', 'autofocus': True}) }}
+      <div class="btns"><button class="btn" type="submit">Attiva</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

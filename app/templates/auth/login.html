@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macro.html" import campo %}
+{% block titolo %}Accedi{% endblock %}
+{% block contenuto %}
+<div class="auth">
+  <div class="box">
+    <h1>Forfé</h1>
+    <p class="sub">{{ studio_nome }} · accesso riservato</p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.email, attrs={'autocomplete': 'username', 'type': 'email', 'autofocus': True}) }}
+      {{ campo(form.password, attrs={'autocomplete': 'current-password'}) }}
+      <div class="btns"><button class="btn" type="submit">Accedi</button></div>
+    </form>
+    <p class="note"><a href="{{ url_for('auth.password_dimenticata') }}">Password dimenticata?</a></p>
+  </div>
+</div>
+{% endblock %}
