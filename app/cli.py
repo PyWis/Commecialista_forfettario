@@ -1,4 +1,5 @@
-"""Comandi da riga di comando:  flask crea-admin, flask test-email, flask dati-demo."""
+"""Comandi da riga di comando: crea-admin, test-email, dati-demo, invia-avvisi, licenza-chiavi, licenza-emetti."""
+import uuid
 import random
 from datetime import date, timedelta
 from decimal import Decimal
@@ -7,7 +8,7 @@ import click
 from flask import current_app
 from sqlalchemy import select
 
-from . import posta
+from . import avvisi, licenza, posta
 from .estensioni import db
 from .models import Attivita, Committente, Fattura, Forfettario, Incasso, Ruolo, Studio, Utente
 from .sicurezza import crea_token, link_esterno, registra
@@ -73,7 +74,12 @@ def registra_comandi(app):
                             coefficiente=Decimal("78"), inps=Decimal("26.07"), giorni_pagamento=30)
             db.session.add(f)
             db.session.flush()
-            comm = [Committente(forfettario_id=f.id, tipo="it", azienda=a, piva=p) for a, p in committenti_demo]
+            f.indirizzo, f.cap, f.comune, f.provincia = "Via Demo 1", "00100", "Roma", "RM"
+            f.partita_iva = "0" + str(1000000 + k).zfill(9)
+            f.partita_iva += str(_cifra_piva(f.partita_iva))
+            comm = [Committente(forfettario_id=f.id, tipo="it", azienda=a, piva=p, indirizzo="Via Esempio 2",
+                                cap="20100", comune="Milano", provincia="MI", codice_destinatario="0000000")
+                    for a, p in committenti_demo]
             db.session.add_all(comm)
             annuo = Decimal(obiettivi[k % len(obiettivi)])
             giorno = date(oggi_.year, 1, 10)
@@ -92,3 +98,43 @@ def registra_comandi(app):
                 giorno += timedelta(days=30)
         db.session.commit()
         click.echo(f"Creati {clienti} forfettari di esempio nello studio «{s.nome}».")
+
+    @app.cli.command("invia-avvisi")
+    def invia_avvisi():
+        """Email con gli avvisi urgenti allo studio e promemoria F24 ai clienti (pianificalo ogni mattina)."""
+        with app.test_request_context(base_url=current_app.config["BASE_URL"] or "http://localhost"):
+            n = avvisi.invia_promemoria(oggi())
+        click.echo(f"Email inviate: {n['studio']} allo studio, {n['clienti']} ai clienti.")
+
+    @app.cli.command("licenza-chiavi")
+    def licenza_chiavi():
+        """(Fornitore) Genera la coppia di chiavi per firmare le licenze. Conserva la privata in un luogo sicuro."""
+        priv, pub = licenza.nuove_chiavi()
+        click.echo("CHIAVE PRIVATA (solo per il fornitore, NON metterla sul server dello studio):")
+        click.echo(priv)
+        click.echo("\nCHIAVE PUBBLICA (variabile LICENZA_CHIAVE_PUBBLICA delle installazioni):")
+        click.echo(pub)
+
+    @app.cli.command("licenza-emetti")
+    @click.option("--chiave-privata-file", type=click.Path(exists=True, dir_okay=False), required=True)
+    @click.option("--studio", required=True, help="Nome dello studio licenziatario")
+    @click.option("--clienti", type=int, required=True, help="Numero massimo di clienti attivi")
+    @click.option("--scadenza", required=True, help="AAAA-MM-GG")
+    def licenza_emetti(chiave_privata_file, studio, clienti, scadenza):
+        """(Fornitore) Emette un codice di licenza firmato."""
+        date.fromisoformat(scadenza)
+        with open(chiave_privata_file) as fh:
+            priv = fh.read().strip()
+        click.echo(licenza.emetti(priv, {"id": str(uuid.uuid4()), "studio": studio, "clienti": clienti,
+                                         "scadenza": scadenza, "emessa": oggi().isoformat()}))
+
+
+def _cifra_piva(dieci: str) -> int:
+    s = 0
+    for i, c in enumerate(dieci):
+        n = int(c)
+        if i % 2:
+            n *= 2
+            n = n - 9 if n > 9 else n
+        s += n
+    return (10 - s % 10) % 10

@@ -10,7 +10,9 @@
         {{ form.hidden_tag() }}
         {{ campo(form.inizio_attivita, hint="Nell'anno di apertura la soglia viene ridotta in proporzione.") }}
         <div class="row2">{{ campo(form.aliquota) }}{{ campo(form.coefficiente) }}</div>
-        <div class="row2">{{ campo(form.inps) }}{{ campo(form.giorni_pagamento) }}</div>
+        <div class="row2">{{ campo(form.gestione) }}{{ campo(form.inps) }}</div>
+        {{ campo(form.riduzione_35) }}
+        {{ campo(form.giorni_pagamento) }}
         <button class="btn" type="submit">Salva parametri</button>
       </form>
     {% else %}
@@ -18,6 +20,7 @@
         <tr><td>Apertura partita IVA</td><td>{{ f.inizio_attivita|data }}</td></tr>
         <tr><td>Imposta sostitutiva</td><td>{{ f.aliquota }}%</td></tr>
         <tr><td>Coefficiente di redditività</td><td>{{ f.coefficiente|aliq }}</td></tr>
+        <tr><td>Previdenza</td><td>{{ gestioni.get(f.gestione, f.gestione) }}{% if f.riduzione_35 %} (riduzione 35%){% endif %}</td></tr>
         <tr><td>Aliquota contributiva</td><td>{{ f.inps|aliq }}</td></tr>
         <tr><td>Termine di pagamento</td><td>{{ f.giorni_pagamento }} giorni</td></tr>
       </tbody></table>

@@ -1,0 +1,22 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo %}
+{% block titolo %}Messaggi · {{ g.forfettario.nome }}{% endblock %}
+{% block pagina %}
+<div class="box">
+  <h2>Messaggi con {{ 'il cliente' if current_user.is_studio else 'lo studio' }}</h2>
+  <div class="thread" id="thread">
+    {% for m in lista %}
+      <div class="msg {{ 'mio' if m.dallo_studio == current_user.is_studio }}">{{ m.testo }}
+        <div class="meta">{{ m.autore.nome if m.autore else ('Studio' if m.dallo_studio else 'Cliente') }} · {{ m.creato|data }}
+          {% if m.id in nuovi %} · <strong>nuovo</strong>{% endif %}</div></div>
+    {% else %}
+      <p class="empty">Nessun messaggio. Scrivi qui domande e comunicazioni: restano nello storico del cliente.</p>
+    {% endfor %}
+  </div>
+  <form method="post" novalidate style="margin-top: 14px">
+    {{ form.hidden_tag() }}
+    {{ campo(form.testo) }}
+    <button class="btn" type="submit">Invia</button>
+  </form>
+</div>
+{% endblock %}

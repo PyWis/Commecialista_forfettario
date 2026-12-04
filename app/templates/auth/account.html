@@ -30,4 +30,33 @@
     {% endif %}
   </div>
 </div>
+
+<div class="box" style="margin-top: 20px" id="api">
+  <h2>Chiavi API</h2>
+  <p class="hint">Per collegare gestionali, intermediari SDI o automazioni alle API REST
+    (<a href="{{ url_for('api.openapi') }}">specifica OpenAPI</a>). Ogni chiave agisce con i tuoi permessi;
+    revocala appena non serve più.</p>
+  {% if token %}
+    <div class="flash ok" role="status">
+      <p><strong>Copia ora la chiave: non sarà più mostrata.</strong></p>
+      <p class="chiave-nuova">{{ token }}</p>
+      <p class="hint">Usala nell'intestazione <code>Authorization: Bearer &lt;chiave&gt;</code>.</p>
+    </div>
+  {% endif %}
+  {% for k in chiavi %}
+    <div class="item">
+      <div><div class="name">{{ k.nome }} <code>{{ k.prefisso }}…</code>
+          {% if not k.attiva %}<span class="badge muted">revocata</span>{% elif k.scrittura %}<span class="badge amber">lettura e scrittura</span>{% else %}<span class="badge">sola lettura</span>{% endif %}</div>
+        <div class="meta">{{ k.forfettario.nome if k.forfettario else ('tutti i clienti' if current_user.is_studio else 'i miei dati') }}
+          · creata il {{ k.creata|data }} · ultimo uso {{ k.ultimo_uso|data }}</div></div>
+      {% if k.attiva %}<div class="actions">{{ pulsante_post(url_for('auth.revoca_chiave_api', kid=k.id), 'Revoca', 'link danger', 'Conferma revoca') }}</div>{% endif %}
+    </div>
+  {% endfor %}
+  <form method="post" action="{{ url_for('auth.crea_chiave_api') }}" novalidate style="margin-top: 14px">
+    {{ chiave_form.hidden_tag() }}
+    <div class="row2">{{ campo(chiave_form.nome) }}{{ campo(chiave_form.forfettario_id) }}</div>
+    {{ campo(chiave_form.scrittura) }}
+    <button class="btn ghost" type="submit">Crea chiave</button>
+  </form>
+</div>
 {% endblock %}

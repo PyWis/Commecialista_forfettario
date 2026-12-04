@@ -78,7 +78,10 @@ def test_tutte_le_pagine_si_aprono(client, dati):
                 f"/f/{fid}/", f"/f/{fid}/?anno=2025", f"/f/{fid}/clienti", f"/f/{fid}/clienti/{a['committente'].id}",
                 f"/f/{fid}/attivita", f"/f/{fid}/attivita?stato=tutte", f"/f/{fid}/attivita/{a['attivita'].id}",
                 f"/f/{fid}/fatture", f"/f/{fid}/fatture?filtro=scadute", f"/f/{fid}/fatture/{a['fattura'].id}",
-                f"/f/{fid}/incassi", f"/f/{fid}/impostazioni"]:
+                f"/f/{fid}/incassi", f"/f/{fid}/impostazioni",
+                f"/f/{fid}/fatture-elettroniche", f"/f/{fid}/fatture-elettroniche?direzione=ricevuta&anno=2025",
+                f"/f/{fid}/fisco", f"/f/{fid}/fisco?anno=2025", f"/f/{fid}/fisco/lm-2025",
+                f"/f/{fid}/documenti", f"/f/{fid}/messaggi"]:
         r = client.get(url)
         assert r.status_code == 200, url
     pagina = client.get(f"/f/{fid}/attivita/{a['attivita'].id}").get_data(as_text=True)
@@ -157,5 +160,6 @@ def test_portafoglio_ordinato_per_rischio(client, dati):
     db.session.commit()
     login(client, dati["staff"])
     pagina = client.get("/studio/").get_data(as_text=True)
-    assert pagina.index("Forfettario B") < pagina.index("Forfettario A")
+    tabella = pagina[pagina.index('<table class="data">'):]
+    assert tabella.index("Forfettario B") < tabella.index("Forfettario A")
     assert "Soglia superata" in pagina or "Oltre 100.000" in pagina

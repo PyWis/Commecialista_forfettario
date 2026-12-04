@@ -175,3 +175,92 @@ def portafoglio(studio_id: int, oggi: date, includi_inattivi: bool = False) -> l
         righe.append(RigaPortafoglio(f, an, money(crediti[f.id]), scadute[f.id]))
     righe.sort(key=lambda r: (fiscale.PRIORITA_RISCHIO[r.analisi.rischio], -r.analisi.percentuale))
     return righe
+
+
+# ======================================================================
+# v1 — motore fiscale completo e scadenzario
+# ======================================================================
+from . import fisco  # noqa: E402
+from .models import CodiceAteco, DatiAnno, VersamentoF24  # noqa: E402
+
+
+def profilo(f: Forfettario) -> fisco.Profilo:
+    return fisco.Profilo(aliquota=f.aliquota, gestione=f.gestione or "separata",
+                         riduzione_35=bool(f.riduzione_35), aliquota_contributi=Decimal(f.inps))
+
+
+def dati_anno(f: Forfettario, anno: int, crea: bool = False) -> DatiAnno | None:
+    d = db.session.scalars(select(DatiAnno).where(DatiAnno.forfettario_id == f.id, DatiAnno.anno == anno)).first()
+    if d is None and crea:
+        d = DatiAnno(forfettario_id=f.id, anno=anno)
+        db.session.add(d)
+    return d
+
+
+def ricavi_anno(f: Forfettario, anno: int) -> list[fisco.Ricavo]:
+    """Incassi dell'anno, ciascuno con il coefficiente dell'attività (o quello predefinito)."""
+    da, a = _anno(anno)
+    principale = db.session.scalars(select(CodiceAteco).where(
+        CodiceAteco.forfettario_id == f.id).order_by(CodiceAteco.principale.desc(), CodiceAteco.id)).first()
+    coeff_def = Decimal(principale.coefficiente) if principale else Decimal(f.coefficiente)
+    cod_def = principale.codice if principale else ""
+    righe = db.session.execute(
+        select(Incasso.importo, CodiceAteco.codice, CodiceAteco.coefficiente)
+        .join(Fattura, Incasso.fattura_id == Fattura.id)
+        .join(Attivita, Fattura.attivita_id == Attivita.id)
+        .outerjoin(CodiceAteco, Attivita.ateco_id == CodiceAteco.id)
+        .where(Incasso.forfettario_id == f.id, Incasso.data >= da, Incasso.data < a)).all()
+    out = [fisco.Ricavo(Decimal(c) if c is not None else coeff_def, Decimal(imp), cod or cod_def)
+           for imp, cod, c in righe]
+    # Note di credito (importo negativo, senza incassi): riducono i ricavi dell'anno della nota
+    note = db.session.execute(
+        select(Fattura.importo, CodiceAteco.codice, CodiceAteco.coefficiente)
+        .join(Attivita, Fattura.attivita_id == Attivita.id)
+        .outerjoin(CodiceAteco, Attivita.ateco_id == CodiceAteco.id)
+        .where(Fattura.forfettario_id == f.id, Fattura.tipo_documento == "TD04",
+               Fattura.data >= da, Fattura.data < a)).all()
+    out += [fisco.Ricavo(Decimal(c) if c is not None else coeff_def, -abs(Decimal(imp)), cod or cod_def)
+            for imp, cod, c in note]
+    return out
+
+
+def versamenti(f: Forfettario) -> list[VersamentoF24]:
+    return list(db.session.scalars(select(VersamentoF24).where(VersamentoF24.forfettario_id == f.id)
+                                   .order_by(VersamentoF24.data.desc(), VersamentoF24.id.desc())))
+
+
+def contributi_versati_nell_anno(vers: list[VersamentoF24], anno: int) -> Decimal | None:
+    sel = [v.importo for v in vers if v.contributi and v.data.year == anno]
+    return money(sum(sel, ZERO)) if sel else None
+
+
+def calcolo_fiscale(f: Forfettario, anno: int, vers: list[VersamentoF24] | None = None) -> fisco.CalcoloAnno:
+    vers = versamenti(f) if vers is None else vers
+    return fisco.calcola_anno(profilo(f), anno, ricavi_anno(f, anno), contributi_versati_nell_anno(vers, anno))
+
+
+def _storico_anno(f: Forfettario, anno: int, vers: list[VersamentoF24]) -> fisco.StoricoAnno:
+    c = calcolo_fiscale(f, anno, vers)
+    d = dati_anno(f, anno)
+    imposta = Decimal(d.imposta_dichiarata) if d and d.imposta_dichiarata is not None else c.imposta
+    var = Decimal(d.contributi_dichiarati) if d and d.contributi_dichiarati is not None else c.contributi_variabili
+    acc_i = [v.importo for v in vers if v.codice in (fisco.COD_ACCONTO_1, fisco.COD_ACCONTO_2)
+             and v.anno_riferimento == anno]
+    acc_c = [v.importo for v in vers if v.contributi and v.anno_riferimento == anno and "|acc" in v.chiave]
+    return fisco.StoricoAnno(imposta, var, c.contributi_fissi,
+                             money(sum(acc_i, ZERO)) if acc_i else None,
+                             money(sum(acc_c, ZERO)) if acc_c else None)
+
+
+def scadenze(f: Forfettario, anno: int) -> list[fisco.Scadenza]:
+    vers = versamenti(f)
+    storico = {a: _storico_anno(f, a, vers) for a in (anno - 1, anno - 2)}
+    lista = fisco.scadenzario(anno, profilo(f), storico)
+    for s in lista:
+        s.pagato = money(sum((v.importo for v in vers if v.chiave == s.chiave), ZERO))
+    return lista
+
+
+def anno_chiuso(f: Forfettario, anno: int) -> bool:
+    d = dati_anno(f, anno)
+    return bool(d and d.chiuso)

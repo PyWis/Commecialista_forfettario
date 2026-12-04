@@ -4,7 +4,7 @@
 {% block contenuto %}
 <div class="auth">
   <div class="box">
-    <h1>Forfé</h1>
+    <h1>{% if marchio and marchio.logo %}<img src="{{ url_for('logo_studio') }}" alt="{{ studio_nome }}" style="max-height:64px;max-width:240px">{% else %}Forfé{% endif %}</h1>
     <p class="sub">{{ studio_nome }} · accesso riservato</p>
     <form method="post" novalidate>
       {{ form.hidden_tag() }}

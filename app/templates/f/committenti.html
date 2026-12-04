@@ -14,6 +14,11 @@
       <div class="row2" data-tipi="estero">{{ campo(form.paese) }}{{ campo(form.id_estero) }}</div>
       <div class="row2">{{ campo(form.nome) }}{{ campo(form.cognome) }}</div>
       {{ campo(form.email, attrs={'type': 'email'}) }}
+      <h3 style="margin-top: 14px">Per la fattura elettronica</h3>
+      {{ campo(form.indirizzo) }}
+      <div class="row3">{{ campo(form.cap) }}{{ campo(form.comune) }}{{ campo(form.provincia) }}</div>
+      {{ campo(form.nazione) }}
+      <div class="row2" data-tipi="it privato">{{ campo(form.codice_destinatario, hint="7 caratteri. Vuoto per i privati senza codice: si usa 0000000.") }}{{ campo(form.pec, attrs={'type': 'email'}) }}</div>
       <div class="btns">
         <button class="btn" type="submit">Salva cliente</button>
         {% if c %}<a class="btn ghost" href="{{ url_for('f.committenti') }}">Annulla</a>{% endif %}
@@ -35,6 +40,8 @@
             {% if x.tipo != 'privato' and (x.nome or x.cognome) %} · {{ x.nome }} {{ x.cognome }}{% endif %}
             {% if x.email %} · {{ x.email }}{% endif %}
           </div>
+          {% if x.comune or x.codice_destinatario or x.pec %}<div class="meta">{{ x.comune }}{% if x.provincia %} ({{ x.provincia }}){% endif %}
+            {% if x.codice_destinatario %} · SDI {{ x.codice_destinatario }}{% elif x.pec %} · PEC {{ x.pec }}{% endif %}</div>{% endif %}
           <div class="meta">{{ conteggi.get(x.id, 0) }} attività</div>
         </div>
         <div class="actions">

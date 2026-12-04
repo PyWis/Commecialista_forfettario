@@ -47,3 +47,12 @@ def cf_o_piva_valido(v: str) -> bool:
 
 def email_valida(e: str) -> bool:
     return bool(_EMAIL_RE.match(e or "")) and len(e) <= 254
+
+
+def iban_valido(iban: str) -> bool:
+    """Controllo ISO 13616 (mod 97). Per l'Italia anche la lunghezza (27)."""
+    s = (iban or "").replace(" ", "").upper()
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{10,30}", s) or (s.startswith("IT") and len(s) != 27):
+        return False
+    num = "".join(str(int(c, 36)) for c in s[4:] + s[:4])
+    return int(num) % 97 == 1

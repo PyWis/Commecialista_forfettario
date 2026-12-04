@@ -1,4 +1,5 @@
 """Form web (Flask-WTF: protezione CSRF inclusa)."""
+import re
 from decimal import Decimal
 
 from flask_wtf import FlaskForm
@@ -9,7 +10,7 @@ from wtforms.validators import DataRequired, InputRequired, Length, NumberRange,
 
 from .models import Ruolo
 from .utils import parse_importo
-from .validazioni import cf_o_piva_valido, cf_valido, email_valida, piva_valida
+from .validazioni import cf_o_piva_valido, cf_valido, email_valida, iban_valido, piva_valida
 
 
 class ImportoField(StringField):
@@ -88,8 +89,39 @@ class ForfettarioForm(FlaskForm):
     inps = ImportoField("Aliquota contributiva (%)", default=Decimal("26.07"))
     giorni_pagamento = IntegerField("Termine di pagamento delle fatture (giorni)", default=30,
                                     validators=[InputRequired(), NumberRange(0, 365)])
+    gestione = SelectField("Previdenza", choices=[
+        ("separata", "INPS gestione separata"), ("artigiani", "INPS artigiani"),
+        ("commercianti", "INPS commercianti"), ("cassa", "Cassa professionale"), ("nessuna", "Nessuna / già coperto")],
+        default="separata")
+    riduzione_35 = BooleanField("Riduzione contributiva del 35% (artigiani e commercianti)")
+    indirizzo = StringField("Indirizzo della sede", validators=[Optional(), Length(max=200)])
+    cap = StringField("CAP", validators=[Optional(), Length(max=5)])
+    comune = StringField("Comune", validators=[Optional(), Length(max=100)])
+    provincia = StringField("Provincia (sigla)", validators=[Optional(), Length(max=2)])
+    iban = StringField("IBAN per i pagamenti (facoltativo)", validators=[Optional(), Length(max=34)])
+    rivalsa_inps = BooleanField("Addebita la rivalsa INPS 4% in fattura (solo gestione separata)")
+    bollo_addebitato = BooleanField("Addebita al cliente i 2 € di bollo", default=True)
     note = TextAreaField("Note interne dello studio", validators=[Optional(), Length(max=5000)])
     attivo = BooleanField("Cliente attivo", default=True)
+
+    def validate_provincia(self, field):
+        field.data = (field.data or "").strip().upper()
+        if field.data and not re.fullmatch(r"[A-Z]{2}", field.data):
+            raise ValidationError("Usa la sigla di 2 lettere.")
+
+    def validate_cap(self, field):
+        field.data = (field.data or "").strip()
+        if field.data and not re.fullmatch(r"\d{5}", field.data):
+            raise ValidationError("Il CAP ha 5 cifre.")
+
+    def validate_iban(self, field):
+        field.data = (field.data or "").replace(" ", "").upper()
+        if field.data and not iban_valido(field.data):
+            raise ValidationError("L'IBAN non è valido.")
+
+    def validate_rivalsa_inps(self, field):
+        if field.data and self.gestione.data != "separata":
+            raise ValidationError("La rivalsa INPS 4% è ammessa solo per la gestione separata.")
 
     def validate_codice_fiscale(self, field):
         field.data = (field.data or "").strip().upper()
@@ -116,6 +148,8 @@ class ParametriFiscaliForm(FlaskForm):
     coefficiente = ForfettarioForm.coefficiente
     inps = ForfettarioForm.inps
     giorni_pagamento = ForfettarioForm.giorni_pagamento
+    gestione = ForfettarioForm.gestione
+    riduzione_35 = ForfettarioForm.riduzione_35
     validate_coefficiente = ForfettarioForm.validate_coefficiente
     validate_inps = ForfettarioForm.validate_inps
 
@@ -147,12 +181,25 @@ class CommittenteForm(FlaskForm):
     nome = StringField("Nome", validators=[Length(max=100)])
     cognome = StringField("Cognome", validators=[Length(max=100)])
     email = StringField("Email (facoltativa)", validators=[_email_opzionale])
+    # Dati per la fattura elettronica
+    indirizzo = StringField("Indirizzo", validators=[Length(max=200)])
+    cap = StringField("CAP", validators=[Length(max=10)])
+    comune = StringField("Comune", validators=[Length(max=100)])
+    provincia = StringField("Provincia (sigla)", validators=[Length(max=2)])
+    nazione = StringField("Nazione (codice ISO, es. IT, DE)", default="IT", validators=[Length(max=2)])
+    codice_destinatario = StringField("Codice destinatario SDI", validators=[Length(max=7)])
+    pec = StringField("PEC (se non ha codice destinatario)", validators=[_email_opzionale])
 
     def validate(self, extra_validators=None):
         if not super().validate(extra_validators):
             return False
-        for f in (self.azienda, self.paese, self.id_estero, self.nome, self.cognome):
+        for f in (self.azienda, self.paese, self.id_estero, self.nome, self.cognome, self.indirizzo, self.cap,
+                  self.comune, self.pec):
             f.data = (f.data or "").strip()
+        for f in (self.provincia, self.nazione, self.codice_destinatario):
+            f.data = (f.data or "").strip().upper()
+        if not self.nazione.data:
+            self.nazione.data = "IT" if self.tipo.data != "estero" else ""
         self.piva.data = (self.piva.data or "").replace(" ", "")
         self.cf.data = (self.cf.data or "").strip().upper()
         t = self.tipo.data
@@ -171,6 +218,12 @@ class CommittenteForm(FlaskForm):
             campo, err = self.cf, "Il codice fiscale non è valido: controlla di averlo scritto correttamente."
         elif t == "estero" and not self.paese.data:
             campo, err = self.paese, "Inserisci il paese del cliente."
+        elif self.codice_destinatario.data and not re.fullmatch(r"[A-Z0-9]{6,7}", self.codice_destinatario.data):
+            campo, err = self.codice_destinatario, "Il codice destinatario ha 7 caratteri (6 per la PA)."
+        elif self.nazione.data and not re.fullmatch(r"[A-Z]{2}", self.nazione.data):
+            campo, err = self.nazione, "Usa il codice ISO di 2 lettere (es. IT, DE, FR)."
+        elif t == "estero" and self.nazione.data == "IT":
+            campo, err = self.nazione, "Per un cliente estero indica la nazione estera."
         if err:
             campo.errors = list(campo.errors) + [err]
             return False
@@ -183,6 +236,7 @@ class AttivitaForm(FlaskForm):
     committente_id = SelectField("Cliente", coerce=int, validators=[InputRequired(message="Scegli il cliente.")])
     completamento = IntegerField("Completamento (%)", default=0, validators=[InputRequired(), NumberRange(0, 100)])
     importo = ImportoField("Importo concordato (€)", validators=[_importo_valido()])
+    ateco_id = SelectField("Codice ATECO (coefficiente)", coerce=int, default=0, validators=[Optional()])
     chiusa = BooleanField("Attività chiusa")
 
 
@@ -211,3 +265,115 @@ class ImportaForm(FlaskForm):
     file = FileField("File di backup (.json) esportato da Forfé")
     applica_parametri = BooleanField("Applica anche i parametri fiscali contenuti nel file")
     conferma = HiddenField(default="1")
+
+
+# ======================================================================
+# v1 — fatturazione elettronica, fisco, API
+# ======================================================================
+TIPI_DOCUMENTO = [("TD01", "Fattura"), ("TD06", "Parcella"), ("TD04", "Nota di credito")]
+
+
+class FatturaElettronicaForm(FlaskForm):
+    committente_id = SelectField("Cliente", coerce=int, validators=[InputRequired(message="Scegli il cliente.")])
+    tipo_documento = SelectField("Tipo di documento", choices=TIPI_DOCUMENTO, default="TD01")
+    descrizione = TextAreaField("Descrizione della prestazione",
+                                validators=[DataRequired(message="Descrivi la prestazione."), Length(max=1000)])
+    compenso = ImportoField("Compenso (€, senza rivalsa e bollo)", validators=[_importo_valido(escludi_zero=True)])
+    data = DateField("Data", validators=[InputRequired(message="Inserisci la data.")])
+    numero = StringField("Numero (vuoto = il successivo)", validators=[Optional(), Length(max=30)])
+    attivita_id = SelectField("Attività collegata", coerce=int, default=0, validators=[Optional()])
+    rivalsa_inps = BooleanField("Rivalsa INPS 4%")
+    bollo_addebitato = BooleanField("Addebita i 2 € di bollo al cliente")
+    incassata = BooleanField("È già stata pagata")
+    data_incasso = DateField("Data dell'incasso", validators=[Optional()])
+    invia = BooleanField("Invia subito allo SDI")
+
+    def validate_data_incasso(self, field):
+        if self.incassata.data and not field.data:
+            raise ValidationError("Inserisci la data dell'incasso.")
+        if self.incassata.data and self.data.data and field.data < self.data.data:
+            raise ValidationError("L'incasso non può essere precedente alla fattura.")
+
+
+class FileFEForm(FlaskForm):
+    file = FileField("File XML, P7M o ZIP (anche dal cassetto fiscale)", render_kw={"multiple": True,
+                     "accept": ".xml,.p7m,.zip"})
+
+
+class NotificaForm(FlaskForm):
+    file = FileField("Ricevuta SDI (XML)", render_kw={"accept": ".xml"})
+
+
+class AtecoForm(FlaskForm):
+    codice = StringField("Codice ATECO", validators=[DataRequired(), Length(max=8)])
+    descrizione = StringField("Descrizione", validators=[Optional(), Length(max=200)])
+    coefficiente = ImportoField("Coefficiente di redditività (%)")
+    principale = BooleanField("Attività principale")
+
+    def validate_codice(self, field):
+        field.data = (field.data or "").strip()
+        if not re.fullmatch(r"\d{2}(\.\d{1,2}(\.\d{1,2})?)?", field.data):
+            raise ValidationError("Formato atteso: 62.01.00")
+
+    def validate_coefficiente(self, field):
+        if field.data is None or not (0 < field.data <= 100):
+            raise ValidationError("Il coefficiente deve essere tra 1 e 100.")
+
+
+class VersamentoForm(FlaskForm):
+    data = DateField("Data del versamento", validators=[InputRequired()])
+    codice = StringField("Codice tributo o causale", validators=[DataRequired(), Length(max=10)])
+    anno_riferimento = IntegerField("Anno di riferimento", validators=[InputRequired(), NumberRange(2000, 2100)])
+    importo = ImportoField("Importo (€)", validators=[_importo_valido(escludi_zero=True)])
+    descrizione = StringField("Descrizione", validators=[Optional(), Length(max=200)])
+    chiave = HiddenField()
+
+    def validate_codice(self, field):
+        field.data = (field.data or "").strip().upper()
+
+
+class DatiAnnoForm(FlaskForm):
+    imposta_dichiarata = ImportoField("Imposta sostitutiva dovuta (da dichiarazione, quadro LM)")
+    contributi_dichiarati = ImportoField("Contributi variabili dovuti (da dichiarazione, quadro RR)")
+    note = TextAreaField("Note", validators=[Optional(), Length(max=2000)])
+
+
+class ChiaveApiForm(FlaskForm):
+    nome = StringField("Nome (a cosa serve)", validators=[DataRequired(), Length(max=100)])
+    forfettario_id = SelectField("Ambito", coerce=int, default=0)
+    scrittura = BooleanField("Consenti la scrittura (emissione fatture, import, invio)")
+
+
+# ======================================================================
+# v2 — documenti, messaggi, marchio, licenza
+# ======================================================================
+class DocumentoForm(FlaskForm):
+    file = FileField("File (PDF, immagini, XML, ZIP, documenti Office)")
+    categoria = SelectField("Categoria", choices=[("f24", "F24 e ricevute di pagamento"), ("dichiarazione", "Dichiarazioni"),
+                                                  ("fatture", "Fatture e ricevute"), ("identita", "Documenti di identità"),
+                                                  ("contratti", "Contratti"), ("altro", "Altro")], default="altro")
+    anno = IntegerField("Anno di riferimento", validators=[Optional(), NumberRange(2000, 2100)])
+    note = StringField("Note", validators=[Optional(), Length(max=500)])
+
+
+class MessaggioForm(FlaskForm):
+    testo = TextAreaField("Messaggio", validators=[DataRequired(message="Scrivi il messaggio."), Length(max=5000)])
+
+
+class MarchioForm(FlaskForm):
+    nome = StringField("Nome dello studio", validators=[DataRequired(), Length(max=200)])
+    colore = StringField("Colore principale", default="#0f5c5a", validators=[Optional(), Length(max=7)])
+    logo = FileField("Logo (PNG o JPEG, max 300 KB)")
+    rimuovi_logo = BooleanField("Rimuovi il logo")
+    email_contatto = StringField("Email di contatto", validators=[_email_opzionale])
+    telefono = StringField("Telefono", validators=[Optional(), Length(max=40)])
+    testo_footer = StringField("Testo a piè di pagina", validators=[Optional(), Length(max=300)])
+
+    def validate_colore(self, field):
+        field.data = (field.data or "").strip().lower()
+        if field.data and not re.fullmatch(r"#[0-9a-f]{6}", field.data):
+            raise ValidationError("Colore nel formato #rrggbb.")
+
+
+class LicenzaForm(FlaskForm):
+    licenza = TextAreaField("Codice di licenza", validators=[DataRequired(), Length(max=4000)])

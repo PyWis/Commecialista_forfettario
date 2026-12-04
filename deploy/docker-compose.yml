@@ -50,6 +50,14 @@ services:
       MAIL_DEFAULT_SENDER: ${MAIL_DEFAULT_SENDER}
       UPLOAD_DIR: /app/uploads
       TZ: ${TZ:-Europe/Rome}
+      DOCUMENTI_MAX_MB: ${DOCUMENTI_MAX_MB:-20}
+      # Fatturazione elettronica: manuale | http (intermediario)
+      SDI_PROVIDER: ${SDI_PROVIDER:-manuale}
+      SDI_HTTP_URL: ${SDI_HTTP_URL:-}
+      SDI_HTTP_TOKEN: ${SDI_HTTP_TOKEN:-}
+      SDI_WEBHOOK_SECRET: ${SDI_WEBHOOK_SECRET:-}
+      # Licenza: chiave pubblica del fornitore (vuota = nessun limite)
+      LICENZA_CHIAVE_PUBBLICA: ${LICENZA_CHIAVE_PUBBLICA:-}
     volumes:
       - uploads:/app/uploads
     healthcheck:

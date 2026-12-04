@@ -83,7 +83,8 @@ def dati(app):
 
 
 def login(client, utente, password=PASSWORD):
-    """Accesso completo, inclusa la verifica in due passaggi se attiva."""
+    """Accesso completo, inclusa la verifica in due passaggi se attiva (esce prima dall'utente precedente)."""
+    client.post("/logout")
     r = client.post("/login", data={"email": utente.email, "password": password})
     if utente.totp_attivo:
         utente.totp_ultimo = None  # consente più accessi nello stesso test

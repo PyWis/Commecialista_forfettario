@@ -1,0 +1,155 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}Fisco e F24 {{ anno }} · {{ f.nome }}{% endblock %}
+{% block pagina %}
+<div class="list-head">
+  <h2 style="margin:0">Fisco {{ anno }}
+    {% if dati and dati.chiuso %}<span class="badge muted">anno chiuso il {{ dati.chiuso_il|data }}</span>{% endif %}</h2>
+  <form method="get" class="filters">
+    <select name="anno" data-auto aria-label="Anno" style="width:auto">
+      {% for a in anni %}<option value="{{ a }}" {{ 'selected' if a == anno }}>{{ a }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn ghost" type="submit">Vai</button></noscript>
+  </form>
+</div>
+
+<div class="grid2" style="margin-top: 14px">
+  <div class="box">
+    <h2>Reddito, contributi e imposta {{ anno }}</h2>
+    <p class="hint">{{ gestioni.get(f.gestione, f.gestione) }}{% if f.riduzione_35 %} con riduzione del 35%{% endif %} · imposta {{ f.aliquota }}%.
+      Ricavi per cassa: contano gli incassi dell'anno.</p>
+    <div class="table-wrap"><table class="tabella">
+      <thead><tr><th>Attività</th><th class="num">Coeff.</th><th class="num">Ricavi</th><th class="num">Reddito</th></tr></thead>
+      <tbody>
+      {% for r in calcolo.righe_reddito %}
+        <tr><td>{{ r.codice_ateco or 'predefinita' }}</td><td class="num">{{ r.coefficiente|aliq }}</td><td class="num">{{ r.ricavi|euro }}</td><td class="num">{{ r.reddito|euro }}</td></tr>
+      {% else %}
+        <tr><td colspan="4">Nessun incasso nell'anno.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <table class="kv" style="margin-top: 12px"><tbody>
+      <tr><td>Reddito lordo</td><td>{{ calcolo.reddito|euro }}</td></tr>
+      {% if calcolo.contributi_fissi %}<tr><td>Contributi fissi (sul minimale)</td><td>{{ calcolo.contributi_fissi|euro }}</td></tr>{% endif %}
+      <tr><td>Contributi {{ 'sull\'eccedenza' if calcolo.contributi_fissi else 'previdenziali' }}</td><td>{{ calcolo.contributi_variabili|euro }}</td></tr>
+      <tr><td>Contributi dedotti {{ '(stima)' if calcolo.deduzione_stimata else '(versati nell\'anno)' }}</td><td>− {{ calcolo.contributi_dedotti|euro }}</td></tr>
+      <tr><td>Reddito imponibile</td><td>{{ calcolo.imponibile|euro }}</td></tr>
+      <tr class="strong"><td>Imposta sostitutiva {{ f.aliquota }}%</td><td>{{ calcolo.imposta|euro }}</td></tr>
+      <tr class="strong"><td>Netto stimato (ricavi − contributi − imposta)</td><td>{{ calcolo.netto|euro }}</td></tr>
+      <tr><td>Da accantonare sugli incassi</td><td>{{ calcolo.quota_accantonamento|pct }}</td></tr>
+    </tbody></table>
+    {% for n in calcolo.note %}<p class="note">{{ n }}</p>{% endfor %}
+    <p class="btns no-print"><a class="btn ghost" href="{{ url_for('f.fisco_lm', anno=anno) }}">Prospetto quadro LM</a>
+      <a class="btn ghost" href="{{ url_for('f.fisco_lm_csv', anno=anno) }}">LM in CSV</a></p>
+  </div>
+
+  <div class="box">
+    <h2>Scadenzario F24 {{ anno }}</h2>
+    <p class="hint">Saldo dell'anno precedente e acconti dell'anno (metodo storico). Le date tengono conto di
+      sabati e festivi; eventuali proroghe di legge vanno verificate con lo studio.</p>
+    <div class="table-wrap"><table class="tabella">
+      <thead><tr><th>Scadenza</th><th>Versamento</th><th class="num">Importo</th></tr></thead>
+      <tbody>
+      {% for s in scadenze %}
+        <tr class="{{ 'saldata' if s.saldata }}">
+          <td>{{ s.data|data }}{% if s.data < oggi and not s.saldata %} <span class="badge warn">scaduta</span>{% elif not s.saldata and (s.data - oggi).days <= 15 %} <span class="badge amber">a breve</span>{% endif %}</td>
+          <td>{{ s.descrizione }}<br><small><code>{{ s.codice }}</code> anno {{ s.anno_riferimento }}</small></td>
+          <td class="num">{{ s.importo|euro }}{% if s.pagato and not s.saldata %}<br><small>pagati {{ s.pagato|euro }}</small>{% endif %}
+            <br>{% if s.saldata %}<span class="badge ok">pagata</span>{% elif (s.data - oggi).days <= giorni_paga %}
+            <form class="inline" method="post" action="{{ url_for('f.fisco_paga') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="anno" value="{{ anno }}"><input type="hidden" name="chiave" value="{{ s.chiave }}">
+              <button class="link" type="submit">Segna pagata</button>
+            </form>{% endif %}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="3">Nessun versamento previsto.</td></tr>
+      {% endfor %}
+      {% if scadenze %}<tr class="totale"><td colspan="2">Totale (da pagare {{ residuo_scadenze|euro }})</td><td class="num">{{ totale_scadenze|euro }}</td></tr>{% endif %}
+      </tbody>
+    </table></div>
+    {% if tabella[1] and f.gestione in ('artigiani', 'commercianti') %}<p class="note">Valori INPS {{ anno }} provvisori (circolare non ancora in tabella).</p>{% endif %}
+  </div>
+</div>
+
+<div class="grid2" style="margin-top: 20px">
+  <div class="box">
+    <h2>Versamenti registrati nel {{ anno }}</h2>
+    {% for v in versamenti %}
+      <div class="item">
+        <div><div class="name"><code>{{ v.codice }}</code> {{ v.anno_riferimento }} · {{ v.data|data }}</div>
+          <div class="meta">{{ v.descrizione }}</div></div>
+        <div class="amount">{{ v.importo|euro }}
+          <small>{{ pulsante_post(url_for('f.fisco_elimina_versamento', vid=v.id), 'Elimina', 'link danger', 'Conferma') }}</small></div>
+      </div>
+    {% else %}
+      <p class="empty">Nessun versamento registrato. I contributi versati nell'anno sono deducibili: registrarli rende il calcolo esatto.</p>
+    {% endfor %}
+    <h3 style="margin-top: 18px">Registra un versamento</h3>
+    <form method="post" action="{{ url_for('f.fisco_versamento') }}" novalidate>
+      {{ vform.hidden_tag() }}
+      <div class="row2">{{ campo(vform.data) }}{{ campo(vform.importo) }}</div>
+      <div class="row2">{{ campo(vform.codice, hint="1790, 1791, 1792, PXX, AF, AP, CF, CP…") }}{{ campo(vform.anno_riferimento) }}</div>
+      {{ campo(vform.descrizione) }}
+      <button class="btn ghost" type="submit">Registra</button>
+    </form>
+  </div>
+
+  <div class="stack">
+    <div class="box">
+      <h2>Codici ATECO</h2>
+      {% for a in f.ateco %}
+        <div class="item">
+          <div><div class="name">{{ a.codice }} · {{ a.coefficiente|aliq }} {% if a.principale %}<span class="badge ok">principale</span>{% endif %}</div>
+            <div class="meta">{{ a.descrizione }}</div></div>
+          {% if current_user.is_studio %}<div class="actions">
+            {% if not a.principale %}{{ pulsante_post(url_for('f.fisco_ateco_azione', aid=a.id, azione='principale'), 'Principale', 'link') }}{% endif %}
+            {{ pulsante_post(url_for('f.fisco_ateco_azione', aid=a.id, azione='elimina'), 'Elimina', 'link danger', 'Conferma') }}
+          </div>{% endif %}
+        </div>
+      {% else %}
+        <p class="empty">Nessun codice: si usa il coefficiente {{ f.coefficiente|aliq }} per tutte le attività.</p>
+      {% endfor %}
+      {% if current_user.is_studio %}
+      <form method="post" action="{{ url_for('f.fisco_ateco') }}" novalidate style="margin-top: 12px">
+        {{ aform.hidden_tag() }}
+        <div class="row2">{{ campo(aform.codice) }}{{ campo(aform.coefficiente) }}</div>
+        {{ campo(aform.descrizione) }}
+        {{ campo(aform.principale) }}
+        <button class="btn ghost" type="submit">Aggiungi codice</button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if current_user.is_studio %}
+    <div class="box">
+      <h2>Dati dichiarati e chiusura {{ anno }}</h2>
+      <p class="hint">Gli importi della dichiarazione prevalgono sulle stime per calcolare saldo e acconti dell'anno dopo.</p>
+      {% if not (dati and dati.chiuso) %}
+      <form method="post" action="{{ url_for('f.fisco_dati_anno', anno=anno) }}" novalidate>
+        {{ dati_form.hidden_tag() }}
+        {{ campo(dati_form.imposta_dichiarata) }}
+        {{ campo(dati_form.contributi_dichiarati) }}
+        {{ campo(dati_form.note) }}
+        <button class="btn ghost" type="submit">Salva dati {{ anno }}</button>
+      </form>
+      {% else %}
+        <table class="kv"><tbody>
+          <tr><td>Imposta dichiarata</td><td>{{ dati.imposta_dichiarata|euro if dati.imposta_dichiarata is not none else '—' }}</td></tr>
+          <tr><td>Contributi dichiarati</td><td>{{ dati.contributi_dichiarati|euro if dati.contributi_dichiarati is not none else '—' }}</td></tr>
+          <tr><td>Chiuso da</td><td>{{ dati.chiuso_da.nome if dati.chiuso_da else '—' }}</td></tr>
+        </tbody></table>
+      {% endif %}
+      <div class="btns" style="margin-top: 12px">
+        {% if dati and dati.chiuso %}
+          {{ pulsante_post(url_for('f.fisco_chiusura', anno=anno, azione='riapri'), 'Riapri l\'anno ' ~ anno, 'btn ghost', 'Conferma riapertura') }}
+        {% elif anno < oggi.year %}
+          <p class="hint" style="width:100%">Dopo la chiusura fatture, incassi e versamenti del {{ anno }} non saranno più modificabili (né dallo studio né dal cliente) finché l'anno non viene riaperto.</p>
+          {{ pulsante_post(url_for('f.fisco_chiusura', anno=anno, azione='chiudi'), 'Chiudi l\'anno ' ~ anno, 'btn', 'Conferma chiusura') }}
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

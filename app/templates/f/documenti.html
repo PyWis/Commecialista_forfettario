@@ -1,0 +1,46 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}Documenti · {{ g.forfettario.nome }}{% endblock %}
+{% block pagina %}
+<div class="layout">
+  <div class="box">
+    <h2>Carica un documento</h2>
+    <p class="hint">Visibile solo a te e allo studio. Massimo {{ max_mb }} MB: PDF, immagini, XML/P7M, ZIP, documenti Office.</p>
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.file) }}
+      <div class="row2">{{ campo(form.categoria) }}{{ campo(form.anno) }}</div>
+      {{ campo(form.note) }}
+      <button class="btn" type="submit">Carica</button>
+    </form>
+  </div>
+  <div class="box">
+    <div class="list-head">
+      <h2>Documenti</h2>
+      <form method="get" class="filters">
+        <select name="categoria" data-auto aria-label="Categoria" style="width:auto">
+          <option value="">Tutte le categorie</option>
+          {% for k, v in categorie.items() %}<option value="{{ k }}" {{ 'selected' if k == categoria }}>{{ v }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn ghost" type="submit">Filtra</button></noscript>
+      </form>
+    </div>
+    {% for d in lista %}
+      <div class="item">
+        <div>
+          <div class="name"><a href="{{ url_for('f.scarica_documento', did=d.id) }}">{{ d.nome }}</a>
+            {% if d.id in nuovi %}<span class="badge amber">nuovo</span>{% endif %}</div>
+          <div class="meta">{{ categorie.get(d.categoria, d.categoria) }}{% if d.anno %} · {{ d.anno }}{% endif %}
+            · {{ (d.dimensione / 1024)|round(0)|int }} KB · {{ d.caricato|data }}
+            {% if d.caricato_da %} · {{ d.caricato_da.nome }}{% endif %}{% if d.note %} · {{ d.note }}{% endif %}</div>
+        </div>
+        {% if current_user.is_studio or d.caricato_da_id == current_user.id %}
+        <div class="actions">{{ pulsante_post(url_for('f.elimina_documento', did=d.id), 'Elimina', 'link danger', 'Conferma') }}</div>
+        {% endif %}
+      </div>
+    {% else %}
+      <p class="empty">Nessun documento.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "f/_base.html" %}
+{% block titolo %}Quadro LM {{ anno }} · {{ f.nome }}{% endblock %}
+{% block pagina %}
+<p class="crumb"><a href="{{ url_for('f.fisco_pagina', anno=anno) }}">Fisco {{ anno }}</a></p>
+<div class="box">
+  <h2>Prospetto per il quadro LM – periodo d'imposta {{ anno }}</h2>
+  <p class="sub">{{ f.nome }}{% if f.codice_fiscale %} · CF {{ f.codice_fiscale }}{% endif %}{% if f.partita_iva %} · P.IVA {{ f.partita_iva }}{% endif %}
+    · generato il {{ oggi|data }}</p>
+  <div class="table-wrap"><table class="tabella">
+    <thead><tr><th>Rigo</th><th>Descrizione</th><th class="num">Valori</th></tr></thead>
+    <tbody>
+    {% for r in lm %}
+      <tr><td><strong>{{ r.rigo }}</strong></td><td>{{ r.descrizione }}</td>
+        <td class="num">{% for v in r.valori %}{{ v|euro if v is number else v }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if dati and dati.imposta_dichiarata is not none and dati.imposta_dichiarata != calcolo.imposta %}
+    <p class="flash info">L'imposta dichiarata registrata ({{ dati.imposta_dichiarata|euro }}) è diversa da quella calcolata ({{ calcolo.imposta|euro }}).</p>
+  {% endif %}
+  <p class="note">Prospetto di supporto calcolato dai dati del gestionale (ricavi incassati, coefficienti ATECO, contributi
+    versati nell'anno). La numerazione dei righi e delle colonne va verificata sulle istruzioni del modello Redditi PF
+    dell'anno; non considera perdite pregresse, crediti in compensazione né redditi di altre categorie.</p>
+  <p class="btns no-print"><button class="btn ghost" type="button" data-stampa>Stampa</button>
+    <a class="btn ghost" href="{{ url_for('f.fisco_lm_csv', anno=anno) }}">Scarica CSV</a></p>
+</div>
+{% endblock %}

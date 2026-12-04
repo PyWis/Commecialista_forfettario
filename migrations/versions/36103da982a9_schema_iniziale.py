@@ -21,7 +21,7 @@ def upgrade():
     op.create_table('studio',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('nome', sa.String(length=200), nullable=False),
-    sa.Column('creato', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('creato', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_studio'))
     )
     op.create_table('forfettario',
@@ -40,7 +40,7 @@ def upgrade():
     sa.Column('soglia_uscita', sa.Numeric(precision=12, scale=2), nullable=False),
     sa.Column('note', sa.Text(), nullable=True),
     sa.Column('attivo', sa.Boolean(), nullable=False),
-    sa.Column('creato', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('creato', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     sa.CheckConstraint('aliquota IN (5, 15)', name=op.f('ck_forfettario_aliquota_valida')),
     sa.CheckConstraint('coefficiente > 0 AND coefficiente <= 100', name=op.f('ck_forfettario_coefficiente_valido')),
     sa.CheckConstraint('inps >= 0 AND inps <= 60', name=op.f('ck_forfettario_inps_valida')),
@@ -85,7 +85,7 @@ def upgrade():
     sa.Column('tentativi_falliti', sa.Integer(), nullable=False),
     sa.Column('bloccato_fino', sa.DateTime(timezone=True), nullable=True),
     sa.Column('ultimo_accesso', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('creato', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('creato', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     sa.CheckConstraint("(ruolo = 'cliente') = (forfettario_id IS NOT NULL)", name=op.f('ck_utente_cliente_ha_forfettario')),
     sa.CheckConstraint("ruolo IN ('studio_admin', 'studio_staff', 'cliente')", name=op.f('ck_utente_ruolo_valido')),
     sa.ForeignKeyConstraint(['forfettario_id'], ['forfettario.id'], name=op.f('fk_utente_forfettario_id_forfettario'), ondelete='CASCADE'),
@@ -117,7 +117,7 @@ def upgrade():
 
     op.create_table('registro',
     sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('quando', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('quando', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     sa.Column('utente_id', sa.Integer(), nullable=True),
     sa.Column('forfettario_id', sa.Integer(), nullable=True),
     sa.Column('azione', sa.String(length=40), nullable=False),

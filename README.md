@@ -11,7 +11,7 @@ per seguire i clienti in regime forfettario:
 Deriva dall'app a file singolo `index.html` (ancora presente nel repository), di cui riprende la logica
 fiscale e l'aspetto; i backup JSON di quell'app si importano direttamente.
 
-## Funzionalità dell'MVP
+## Funzionalità
 
 | Area | Cosa c'è |
 |---|---|
@@ -21,6 +21,14 @@ fiscale e l'aspetto; i backup JSON di quell'app si importano direttamente.
 | Studio | Portafoglio clienti con stato della soglia, proiezione a fine anno, crediti e fatture scadute; anagrafica e parametri fiscali; inviti e revoca degli accessi; gestione collaboratori; registro delle operazioni |
 | Cliente | Dashboard soglia (incassato, ritmo annuo, fatture aperte, soglia ridotta nell'anno di apertura), andamento mensile, stima tasse; committenti con verifica di P.IVA e codice fiscale; attività con acconti e saldi; fatture con numerazione proposta; incassi |
 | Dati | Esportazione JSON (stesso formato dell'app originale) e CSV; importazione dei backup v1 e v2 |
+| **Fatturazione elettronica** (v1) | Emissione con XML FatturaPA 1.2.2 per il regime forfettario (RF19, N2.2, bollo virtuale, rivalsa INPS 4%), **validato sullo schema XSD ufficiale**; note di credito; import di XML, P7M e ZIP del cassetto fiscale (emesse e ricevute, senza duplicati); invio manuale o tramite intermediario; ricevute SDI (RC, NS, MC, NE, DT) e rigenerazione dopo scarto; archivio ZIP per anno |
+| **API REST** (v1) | Chiavi API per utente (solo hash salvato, sola lettura o scrittura, ambito studio o singolo cliente); endpoint per fatture elettroniche, committenti, scadenze e riepilogo; webhook firmato HMAC per l'intermediario SDI; specifica OpenAPI 3.1. Vedi **[docs/API.md](docs/API.md)** |
+| **Motore fiscale e F24** (v1) | Più codici ATECO con coefficienti diversi; INPS gestione separata, artigiani e commercianti (minimale, eccedenza, riduzione 35%), cassa professionale; contributi deducibili per cassa; acconti con metodo storico; scadenzario F24 con codici tributo, slittamento per festivi e «segna pagata»; importi dichiarati che prevalgono sulle stime |
+| **Avvisi** (v1) | Nel portafoglio e per email ogni mattina (`flask invia-avvisi`): soglia, F24 in scadenza o scaduti, fatture scadute, FE scartate o non trasmesse in tempo, fine dell'aliquota 5%, messaggi e documenti nuovi |
+| **Documenti e messaggi** (v2) | Archivio documenti per cliente (formati controllati anche nel contenuto, nomi casuali su disco); conversazione studio–cliente con notifica email e indicatore dei non letti |
+| **Chiusura dei periodi** (v2) | Lo studio chiude un anno dopo la dichiarazione: fatture, incassi, versamenti e import di quell'anno diventano non modificabili (web e API) finché non viene riaperto; tutto tracciato nel registro |
+| **Quadro LM** (v2) | Prospetto stampabile e CSV con reddito per attività, contributi dedotti, imposta e acconti |
+| **Licenza e marchio** (v2) | Licenza firmata Ed25519 che limita solo l'aggiunta di clienti (mai l'accesso ai dati); nome, logo, colore e contatti dello studio in tutte le pagine |
 | Sicurezza | Password con Argon2, CSRF, cookie `Secure`/`HttpOnly`, Content-Security-Policy, link costruiti da `BASE_URL`, avvio rifiutato con segreti di esempio, CSV protetti dalla formula injection |
 
 ## Avvio in locale (sviluppo)
@@ -91,7 +99,7 @@ automatico): vedi **[docs/DEPLOY.md](docs/DEPLOY.md)** e la cartella `deploy/`.
 app/
   __init__.py            factory Flask, intestazioni di sicurezza, /healthz, pagine di errore
   config.py              configurazione da variabili d'ambiente e controlli di produzione
-  models.py              Studio, Utente, Forfettario, Committente, Attivita, Fattura, Incasso, Registro
+  models.py              modelli dati (studio, utenti, forfettari, fatture, FE, F24, documenti, messaggi...)
   fiscale.py             motore di calcolo PURO (soglia, proiezioni, tasse) — nessun accesso al DB
   servizi.py             letture e aggregazioni dal DB, poi calcolo con fiscale.py
   sicurezza.py           password, 2FA, link firmati, autorizzazione, registro operazioni
@@ -100,7 +108,16 @@ app/
   viste_forfettario.py   area del singolo cliente (/f/<id>/...)
   importa.py             import/export JSON compatibile con l'app originale, CSV
   moduli.py              form e validazioni
-  cli.py                 flask crea-admin | test-email | dati-demo
+  fisco.py               motore fiscale completo e scadenzario F24 (funzioni pure)
+  fatturapa/             FatturaPA: generazione, schema XSD, lettura XML/P7M/ZIP, notifiche SDI, invio
+  servizi_fe.py          fatturazione elettronica sui dati del gestionale (usato da web e API)
+  api.py, api_spec.py    API REST v1 e specifica OpenAPI
+  viste_fe.py            pagine delle fatture elettroniche
+  viste_fisco.py         fisco, scadenzario F24, ATECO, chiusura anni, quadro LM
+  viste_v2.py            documenti e messaggi
+  avvisi.py              avvisi del portafoglio e promemoria email
+  licenza.py             verifica ed emissione delle licenze
+  cli.py                 flask crea-admin | test-email | dati-demo | invia-avvisi | licenza-chiavi | licenza-emetti
 migrations/              migrazioni Alembic
 deploy/                  Docker, Caddy, script di backup/ripristino/aggiornamento
 tests/                   test automatici
@@ -109,12 +126,13 @@ index.html               app originale nel browser (non usata dal server)
 
 ## Limiti noti e prossimi passi
 
-- **Stima fiscale semplificata** (dichiarata anche nell'interfaccia): contributi dedotti nello stesso
-  anno, nessun acconto/saldo, nessun minimale INPS per artigiani e commercianti, un solo coefficiente.
-  Prossimo passo: motore per cliente con più codici ATECO, gestioni previdenziali e scadenzario F24.
-- Import delle **fatture elettroniche XML (FatturaPA)**.
-- Avvisi automatici via email allo studio (soglia, fatture scadute).
-- Limitazione della frequenza delle richieste di reset password (oggi c'è solo il blocco del login).
+- Il motore fiscale non gestisce proroghe annuali dei versamenti, rateizzazioni, compensazioni,
+  perdite pregresse e il massimale contributivo; le tabelle INPS vanno aggiornate ogni anno in
+  `app/fisco.py` (per gli anni mancanti si usano i valori più vicini e l'interfaccia lo segnala).
+- Il prospetto del quadro LM è di supporto: la numerazione dei righi va verificata sul modello dell'anno.
+- L'invio automatico allo SDI richiede un intermediario: è incluso un adattatore HTTP generico,
+  per un fornitore specifico può servire un piccolo adattatore dedicato.
+- Limitazione della frequenza delle richieste di reset password e delle chiamate API (oggi c'è solo
+  il blocco del login): conviene aggiungerla nel reverse proxy.
 - Il segreto TOTP è salvato in chiaro nel database (protetto da cifratura del disco e backup cifrati);
   valutare la cifratura applicativa.
-- Documenti e messaggi tra studio e cliente, chiusura dei periodi dopo la dichiarazione.

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macro.html" import campo %}
+{% block titolo %}Studio e licenza{% endblock %}
+{% block contenuto %}
+<h1>Studio e licenza</h1>
+<div class="grid2" style="margin-top: 20px">
+  <div class="box">
+    <h2>Marchio dello studio</h2>
+    <p class="hint">Nome, logo e colore compaiono in tutte le pagine, anche in quelle dei clienti, e nella pagina di accesso.</p>
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {{ form.hidden_tag() }}
+      {{ campo(form.nome) }}
+      <div class="row2">{{ campo(form.colore, attrs={'type': 'color'}) }}{{ campo(form.logo) }}</div>
+      {% if studio.logo %}<p><img class="brand-logo" src="{{ url_for('logo_studio') }}" alt="Logo attuale"></p>{{ campo(form.rimuovi_logo) }}{% endif %}
+      <div class="row2">{{ campo(form.email_contatto, attrs={'type': 'email'}) }}{{ campo(form.telefono) }}</div>
+      {{ campo(form.testo_footer, hint="Es. indirizzo dello studio, orari, numero di iscrizione all'albo.") }}
+      <button class="btn" type="submit">Salva</button>
+    </form>
+  </div>
+  <div class="box">
+    <h2>Licenza</h2>
+    {% if not licenza.attive %}
+      <p>Su questa installazione la verifica delle licenze non è attiva: nessun limite al numero di clienti.</p>
+    {% elif licenza.licenza %}
+      <table class="kv"><tbody>
+        <tr><td>Intestata a</td><td>{{ licenza.licenza.studio }}</td></tr>
+        <tr><td>Clienti attivi</td><td>{{ licenza.clienti_attivi }} su {{ licenza.licenza.clienti }}</td></tr>
+        <tr><td>Scadenza</td><td>{{ licenza.licenza.scadenza|data }}</td></tr>
+      </tbody></table>
+    {% endif %}
+    {% if licenza.messaggio %}<p class="flash {{ 'errore' if licenza.livello == 'blocco' else 'info' }}">{{ licenza.messaggio }}</p>{% endif %}
+    <p class="note">La licenza limita solo l'aggiunta di nuovi clienti: i dati restano sempre consultabili ed esportabili.</p>
+    <form method="post" action="{{ url_for('studio.installa_licenza') }}" novalidate>
+      {{ lic_form.hidden_tag() }}
+      {{ campo(lic_form.licenza, hint="Incolla il codice ricevuto dal fornitore.") }}
+      <button class="btn ghost" type="submit">Installa licenza</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

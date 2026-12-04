@@ -10,6 +10,9 @@
   <a class="btn" href="{{ url_for('studio.nuovo_forfettario') }}">Nuovo cliente</a>
 </div>
 
+{% if licenza.messaggio %}<p class="flash {{ 'errore' if licenza.livello == 'blocco' else 'info' }}">{{ licenza.messaggio }}
+  {% if current_user.is_admin %}<a href="{{ url_for('studio.marchio') }}">Gestisci la licenza</a>{% endif %}</p>{% endif %}
+
 <div class="totals">
   <div class="total"><span>Clienti</span><strong>{{ righe|length }}</strong></div>
   <div class="total"><span>Oltre 100.000 € o soglia superata</span><strong>{{ conteggi.get('uscita', 0) + conteggi.get('superata', 0) }}</strong></div>
@@ -18,12 +21,40 @@
 </div>
 
 <div class="box">
+  <div class="list-head">
+    <h2>Avvisi</h2>
+    <form method="get" class="filters">
+      {% if tutti %}<input type="hidden" name="tutti" value="1">{% endif %}
+      <select name="livello" data-auto aria-label="Livello" style="width:auto">
+        <option value="">Tutti ({{ tutti_avvisi|length }})</option>
+        {% for k, v in [('urgente', 'Urgenti'), ('attenzione', 'Da fare a breve'), ('info', 'Informazioni')] %}
+          <option value="{{ k }}" {{ 'selected' if livello == k }}>{{ v }} ({{ tutti_avvisi|selectattr('livello', 'equalto', k)|list|length }})</option>
+        {% endfor %}
+      </select>
+      <noscript><button class="btn ghost" type="submit">Filtra</button></noscript>
+    </form>
+  </div>
+  {% if avvisi %}
+  <ul class="avvisi">
+    {% for a in avvisi[:40] %}
+      <li><span class="liv badge {{ 'warn' if a.livello == 'urgente' else 'amber' if a.livello == 'attenzione' else 'muted' }}">{{ a.livello }}</span>
+        <span class="cosa"><strong>{{ a.forfettario.nome }}</strong> · {{ a.testo }}</span>
+        <a href="{{ a.url }}">Apri</a></li>
+    {% endfor %}
+  </ul>
+  {% if avvisi|length > 40 %}<p class="note">Altri {{ avvisi|length - 40 }} avvisi: filtra per livello.</p>{% endif %}
+  {% else %}
+    <p class="empty">Nessun avviso{{ ' di questo livello' if livello }}. </p>
+  {% endif %}
+</div>
+
+<div class="box">
   {% if righe %}
   <div class="scroll">
     <table class="data">
       <thead><tr>
         <th class="l">Cliente</th><th class="l">Stato</th><th>Incassato {{ anno }}</th><th>Soglia</th>
-        <th>Proiezione fine anno</th><th>Da incassare</th><th>Scadute</th><th class="l">Accesso</th>
+        <th>Proiezione fine anno</th><th>Da incassare</th><th>Scadute</th><th>Avvisi</th><th class="l">Accesso</th>
       </tr></thead>
       <tbody>
       {% for r in righe %}
@@ -38,6 +69,8 @@
           <td>{{ r.analisi.ritmo|euro0 if r.analisi.ritmo is not none else '–' }}</td>
           <td>{{ r.crediti_aperti|euro0 }}</td>
           <td>{% if r.scadute %}<span class="badge warn">{{ r.scadute }}</span>{% else %}–{% endif %}</td>
+          {% set pc = per_cliente.get(f.id, {}) %}
+          <td>{% if pc.get('urgente') %}<span class="badge warn">{{ pc['urgente'] }}</span>{% endif %}{% if pc.get('attenzione') %} <span class="badge amber">{{ pc['attenzione'] }}</span>{% endif %}{% if not pc.get('urgente') and not pc.get('attenzione') %}–{% endif %}</td>
           <td class="l">{% if u %}<span class="badge {{ 'muted' if u.stato != 'attivo' }}">{{ u.stato }}</span>{% else %}<span class="badge muted">nessuno</span>{% endif %}</td>
         </tr>
       {% endfor %}
