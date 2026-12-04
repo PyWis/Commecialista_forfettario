@@ -15,13 +15,14 @@ Con `DEMO=1`:
 
 ## Pubblicazione su una VPS Hostinger con Docker Manager
 
+Il Docker Manager di Hostinger non costruisce immagini, quindi la demo usa solo immagini ufficiali.
 Il file `deploy/demo/crea_compose.py` genera un compose con quattro servizi:
 
 | Servizio | Ruolo |
 |---|---|
 | `segreti` | Al primo avvio genera la chiave dell'app e la password del database. |
 | `db` | PostgreSQL |
-| `app` | L'applicazione. L'immagine si costruisce sulla VPS dal commit GitHub indicato. |
+| `app` | L'applicazione su `python:3.12-slim`. Al primo avvio scarica da GitHub il commit indicato e installa le dipendenze nel volume `codice`, in 1-2 minuti. |
 | `reset` | Alle 03:30 azzera tutto e ricrea dati e accessi demo. |
 
 ```bash
@@ -49,7 +50,7 @@ nel volume `segreti`: non stanno nel compose né nell'«Environment». Lì si po
 Per un comando `flask` a mano dentro il container, carica prima i segreti:
 
 ```bash
-docker exec -it forfe-demo-app-1 sh -c 'export SECRET_KEY="$(cat /segreti/secret_key)" DATABASE_URL="postgresql+psycopg://forfe:$(cat /segreti/db_password)@db:5432/forfe"; flask --help'
+docker exec -it forfe-demo-app-1 sh -c 'cd /opt/forfe/Commecialista_forfettario-*; export PATH=/opt/forfe/venv/bin:$PATH SECRET_KEY="$(cat /segreti/secret_key)" DATABASE_URL="postgresql+psycopg://forfe:$(cat /segreti/db_password)@db:5432/forfe"; flask --help'
 ```
 
 Per pubblicare una nuova versione, rigenera il compose con il nuovo commit e sostituisci il progetto.
