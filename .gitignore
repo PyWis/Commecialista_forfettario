@@ -1,0 +1,8 @@
+# Segreti di installazione
+deploy/.env
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
