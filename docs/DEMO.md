@@ -53,5 +53,8 @@ Per un comando `flask` a mano dentro il container, carica prima i segreti:
 docker exec -it forfe-demo-app-1 sh -c 'cd /opt/forfe/Commecialista_forfettario-*; export PATH=/opt/forfe/venv/bin:$PATH SECRET_KEY="$(cat /segreti/secret_key)" DATABASE_URL="postgresql+psycopg://forfe:$(cat /segreti/db_password)@db:5432/forfe"; flask --help'
 ```
 
+`deploy/demo/docker-compose.yml` è il compose della demo pubblicata su comm-forfettario.enduranceagency.it.
+Sul Docker Manager si crea il progetto `forfe-demo` passando l'URL «raw» di quel file su GitHub.
+
 Per pubblicare una nuova versione, rigenera il compose con il nuovo commit e sostituisci il progetto.
 Il database della demo resta, e le migrazioni partono all'avvio.

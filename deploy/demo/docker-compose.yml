@@ -1,0 +1,136 @@
+# DEMO pubblica di Forfé (dati fittizi, azzerati ogni notte). Generato da deploy/demo/crea_compose.py
+# Codice: commit 7546f94ab42e35200672268c68c2a1168d7e263c di github.com/PyWis/Commecialista_forfettario, scaricato al primo avvio.
+# I segreti li genera il servizio "segreti" nel volume "segreti": non compaiono qui.
+name: forfe-demo
+
+x-env: &env
+  FLASK_APP: wsgi:app
+  DEMO: "1"
+  DEMO_PASSWORD: ${DEMO_PASSWORD:-ForfeDemo-2026}
+  BASE_URL: https://comm-forfettario.enduranceagency.it
+  STUDIO_NOME: ${STUDIO_NOME:-Studio Demo}
+  SDI_PROVIDER: simulato
+  UPLOAD_DIR: /opt/uploads
+  TZ: Europe/Rome
+  PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+services:
+  segreti:
+    image: python:3.12-slim
+    restart: "no"
+    volumes:
+      - segreti:/segreti
+    command:
+      - python
+      - -c
+      - |
+        import os, secrets
+        for nome, n in (("secret_key", 32), ("db_password", 24)):
+            p = "/segreti/" + nome
+            if not os.path.exists(p):
+                with open(p, "w") as fh:
+                    fh.write(secrets.token_hex(n))
+            os.chmod(p, 0o444)
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      segreti:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: forfe
+      POSTGRES_PASSWORD_FILE: /segreti/db_password
+      POSTGRES_DB: forfe
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - segreti:/segreti:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forfe -d forfe"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: python:3.12-slim
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *env
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        export SECRET_KEY="$$(cat /segreti/secret_key)"
+        export DATABASE_URL="postgresql+psycopg://forfe:$$(cat /segreti/db_password)@db:5432/forfe"
+        export PATH="/opt/forfe/venv/bin:$$PATH"
+        DIR=/opt/forfe/Commecialista_forfettario-7546f94ab42e35200672268c68c2a1168d7e263c
+        if [ ! -f "$$DIR/.pronto" ]; then
+          echo "Scarico il commit 7546f94ab42e35200672268c68c2a1168d7e263c e installo le dipendenze..."
+          python -c "import io, tarfile, urllib.request; tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen('https://codeload.github.com/PyWis/Commecialista_forfettario/tar.gz/7546f94ab42e35200672268c68c2a1168d7e263c').read())).extractall('/opt/forfe', filter='data')"
+          [ -x /opt/forfe/venv/bin/pip ] || python -m venv /opt/forfe/venv
+          pip install --no-cache-dir -q -r "$$DIR/requirements.txt"
+          touch "$$DIR/.pronto"
+        fi
+        cd "$$DIR"
+        flask db upgrade
+        flask demo-prepara 2>/dev/null || (flask dati-demo && flask demo-prepara)
+        exec gunicorn wsgi:app --bind 0.0.0.0:8000 --workers 2 --timeout 60 --forwarded-allow-ips '*' --access-logfile -
+    volumes:
+      - codice:/opt/forfe
+      - uploads:/opt/uploads
+      - segreti:/segreti:ro
+    networks:
+      default: {}
+      proxy:
+        aliases: [forfe-demo-app]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
+
+  # Reset notturno: alle 03:30 svuota tutto e ricrea dati e accessi demo
+  reset:
+    image: python:3.12-slim
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment: *env
+    volumes:
+      - codice:/opt/forfe:ro
+      - uploads:/opt/uploads
+      - segreti:/segreti:ro
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        export SECRET_KEY="$$(cat /segreti/secret_key)"
+        export DATABASE_URL="postgresql+psycopg://forfe:$$(cat /segreti/db_password)@db:5432/forfe"
+        export PATH="/opt/forfe/venv/bin:$$PATH"
+        DIR=/opt/forfe/Commecialista_forfettario-7546f94ab42e35200672268c68c2a1168d7e263c
+        cd "$$DIR"
+        while true; do
+          if [ "$$(date +%H%M)" = "0330" ]; then
+            flask demo-azzera --si && flask db upgrade && flask dati-demo && flask demo-prepara || true
+            sleep 70
+          fi
+          sleep 30
+        done
+
+networks:
+  proxy:
+    external: true
+    name: endurance2027_default
+
+volumes:
+  db_data:
+  uploads:
+  segreti:
+  codice:
