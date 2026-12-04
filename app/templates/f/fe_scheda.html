@@ -1,0 +1,69 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}{{ fe.nome_file or 'Fattura elettronica' }} · {{ g.forfettario.nome }}{% endblock %}
+{% block pagina %}
+<p class="crumb"><a href="{{ url_for('f.fe', direzione=fe.direzione) }}">Fatture elettroniche</a>
+  {% if fe.fattura %} · <a href="{{ url_for('f.scheda_fattura', fa_id=fe.fattura_id) }}">fattura nel gestionale</a>{% endif %}</p>
+<div class="grid2">
+  <div class="box">
+    <h2>{{ 'Nota di credito' if fe.tipo_documento == 'TD04' else 'Fattura' }} {{ fe.numero }} del {{ fe.data|data }}</h2>
+    <table class="kv"><tbody>
+      <tr><td>{{ 'Cliente' if fe.direzione == 'emessa' else 'Fornitore' }}</td><td>{{ fe.controparte }}</td></tr>
+      {% if fe.controparte_piva %}<tr><td>Partita IVA</td><td>{{ fe.controparte_piva }}</td></tr>{% endif %}
+      {% if fe.controparte_cf %}<tr><td>Codice fiscale</td><td>{{ fe.controparte_cf }}</td></tr>{% endif %}
+      {% if doc %}
+        {% if fe.direzione == 'emessa' %}<tr><td>Recapito</td><td>{{ doc.codice_destinatario }}{% if doc.pec_destinatario %} · PEC {{ doc.pec_destinatario }}{% endif %}</td></tr>{% endif %}
+        {% for d in doc.descrizioni %}<tr><td>{{ 'Descrizione' if loop.first else '' }}</td><td>{{ d }}</td></tr>{% endfor %}
+        {% if doc.bollo %}<tr><td>Bollo virtuale</td><td>{{ doc.bollo|euro }}</td></tr>{% endif %}
+      {% endif %}
+      <tr class="strong"><td>Totale documento</td><td>{{ fe.importo|euro }}</td></tr>
+      <tr><td>File</td><td>{{ fe.nome_file or '—' }}</td></tr>
+      <tr><td>Stato</td><td>{{ fe.etichetta_stato }}{% if fe.identificativo_sdi %} · ID SDI {{ fe.identificativo_sdi }}{% endif %}</td></tr>
+    </tbody></table>
+    {% if fe.avvisi %}<p class="flash info">Da controllare: {{ fe.avvisi }}</p>{% endif %}
+    {% if fe.errore %}<p class="flash errore">{{ fe.errore }}</p>{% endif %}
+    <div class="btns">
+      <a class="btn ghost" href="{{ url_for('f.fe_xml', fe_id=fe.id) }}">Scarica XML</a>
+      {% if fe.direzione == 'emessa' and fe.stato == 'generata' %}
+        {% if automatico %}{{ pulsante_post(url_for('f.fe_azione', fe_id=fe.id, azione='invia'), 'Invia allo SDI', 'btn', 'Conferma invio') }}
+        {% else %}{{ pulsante_post(url_for('f.fe_azione', fe_id=fe.id, azione='segna-inviata'), 'L\'ho caricata sul portale AdE', 'btn') }}{% endif %}
+      {% endif %}
+      {% if fe.direzione == 'emessa' and fe.stato == 'scartata' and fe.fattura %}
+        {{ pulsante_post(url_for('f.fe_genera', fa_id=fe.fattura_id), 'Correggi i dati e rigenera', 'btn') }}
+      {% endif %}
+      {% if fe.stato in ('generata', 'importata', 'ricevuta') %}
+        {{ pulsante_post(url_for('f.fe_azione', fe_id=fe.id, azione='elimina'), 'Elimina file', 'btn danger', 'Conferma eliminazione') }}
+      {% endif %}
+    </div>
+    {% if fe.direzione == 'emessa' and fe.stato == 'generata' and not automatico %}
+      <p class="note">Invio manuale: scarica l'XML e caricalo su «Fatture e Corrispettivi» (Agenzia delle Entrate),
+        poi segna qui la fattura come inviata. In alternativa lo studio può configurare un intermediario per l'invio automatico.</p>
+    {% endif %}
+    {% if fe.stato == 'scartata' %}
+      <p class="note">Correggi l'anagrafica (tua o del cliente) e rigenera: il nuovo file avrà un altro nome ma lo stesso
+        numero e data, come prevede la procedura. Va reinviato entro 5 giorni dallo scarto.</p>
+    {% endif %}
+  </div>
+
+  <div class="box">
+    <h2>Ricevute dello SDI</h2>
+    {% for n in fe.notifiche %}
+      <div class="item">
+        <div><div class="name"><span class="badge {{ 'err' if n.tipo == 'NS' else 'ok' if n.tipo == 'RC' else 'muted' }}">{{ n.tipo }}</span>
+          {{ n.data_ora|data if n.data_ora else n.ricevuta|data }}</div>
+          <div class="meta">{{ n.descrizione }}</div></div>
+      </div>
+    {% else %}
+      <p class="empty">Nessuna ricevuta.</p>
+    {% endfor %}
+    {% if fe.direzione == 'emessa' and fe.stato not in ('importata',) %}
+    <h3 style="margin-top: 18px">Carica una ricevuta</h3>
+    <form method="post" action="{{ url_for('f.fe_azione', fe_id=fe.id, azione='notifica') }}" enctype="multipart/form-data" novalidate>
+      {{ notifica.hidden_tag() }}
+      {{ campo(notifica.file, hint="Consegna (RC), scarto (NS), mancata consegna (MC), esito PA (NE)…") }}
+      <button class="btn ghost" type="submit">Registra ricevuta</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

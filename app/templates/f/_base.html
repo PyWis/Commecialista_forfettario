@@ -11,11 +11,16 @@
   </div>
 </header>
 <nav class="tabs" aria-label="Sezioni">
+  {% set non_letti = conteggi_area() %}
   {% for ep, etichetta in [('f.dashboard', 'Dashboard'), ('f.committenti', 'Clienti'), ('f.attivita', 'Attività'),
-                          ('f.fatture', 'Fatture'), ('f.incassi', 'Incassi'), ('f.impostazioni', 'Impostazioni e backup')] %}
+                          ('f.fatture', 'Fatture'), ('f.fe', 'Fatture elettroniche'), ('f.incassi', 'Incassi'),
+                          ('f.fisco_pagina', 'Fisco e F24'), ('f.documenti', 'Documenti'), ('f.messaggi', 'Messaggi'),
+                          ('f.impostazioni', 'Impostazioni e backup')] %}
     {% set on = request.endpoint == ep or (ep == 'f.attivita' and request.endpoint == 'f.scheda_attivita')
-                or (ep == 'f.fatture' and request.endpoint == 'f.scheda_fattura') %}
-    <a class="tab" href="{{ url_for(ep) }}" {% if on %}aria-current="page" aria-selected="true"{% endif %}>{{ etichetta }}</a>
+                or (ep == 'f.fatture' and request.endpoint == 'f.scheda_fattura')
+                or (ep == 'f.fe' and request.endpoint == 'f.fe_scheda')
+                or (ep == 'f.fisco_pagina' and request.endpoint == 'f.fisco_lm') %}
+    <a class="tab" href="{{ url_for(ep) }}" {% if on %}aria-current="page" aria-selected="true"{% endif %}>{{ etichetta }}{% if non_letti.get(ep) %} <span class="badge amber">{{ non_letti[ep] }}</span>{% endif %}</a>
   {% endfor %}
 </nav>
 {% block pagina %}{% endblock %}

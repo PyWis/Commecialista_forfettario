@@ -1,5 +1,5 @@
 """Forfé — gestionale per commercialisti e clienti in regime forfettario."""
-from flask import Flask, redirect, render_template, url_for
+from flask import Flask, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import text
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -8,7 +8,7 @@ from .config import carica_config, verifica_produzione
 from .estensioni import csrf, db, login_manager, migrate
 from .utils import fmt_aliquota, fmt_compatto, fmt_data, fmt_euro, fmt_pct
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 
 def create_app(config: dict | None = None) -> Flask:
@@ -31,8 +31,11 @@ def create_app(config: dict | None = None) -> Flask:
     from . import sicurezza  # noqa: F401  (registra user_loader)
     from .viste_auth import bp as auth_bp
     from .viste_forfettario import bp as f_bp
+    from . import viste_fe, viste_fisco, viste_v2  # noqa: F401  (rotte aggiuntive del blueprint f)
     from .viste_studio import bp as studio_bp
+    from .api import bp as api_bp
     app.register_blueprint(auth_bp)
+    app.register_blueprint(api_bp)
     app.register_blueprint(studio_bp)
     app.register_blueprint(f_bp)
 
@@ -42,9 +45,14 @@ def create_app(config: dict | None = None) -> Flask:
     app.jinja_env.filters.update(euro=fmt_euro, euro0=lambda v: fmt_euro(v, 0), pct=fmt_pct, aliq=fmt_aliquota, k=fmt_compatto, data=fmt_data)
     app.jinja_env.globals.update(versione=__version__)
 
-    @app.context_processor
-    def _contesto():
-        return {"studio_nome": app.config["STUDIO_NOME"]}
+    @app.route("/marchio/logo")
+    def logo_studio():
+        from .models import Studio
+        st = (db.session.get(Studio, current_user.studio_id) if current_user.is_authenticated
+              else db.session.scalars(db.select(Studio).order_by(Studio.id)).first())
+        if st is None or not st.logo:
+            return "", 404
+        return st.logo, 200, {"Content-Type": st.logo_mime or "image/png", "Cache-Control": "private, max-age=300"}
 
     @app.route("/")
     def home():
@@ -78,6 +86,7 @@ def create_app(config: dict | None = None) -> Flask:
 
     for codice, titolo, testo in [
         (400, "Richiesta non valida", "La richiesta non è valida. Ricarica la pagina e riprova."),
+        (405, "Metodo non consentito", "Operazione non consentita su questa pagina."),
         (403, "Accesso non consentito", "Non hai i permessi per questa pagina."),
         (404, "Pagina non trovata", "La pagina non esiste o non hai accesso."),
         (413, "File troppo grande", "Il file supera la dimensione massima consentita."),
@@ -86,6 +95,8 @@ def create_app(config: dict | None = None) -> Flask:
         def gestore(e, codice=codice, titolo=titolo, testo=testo):
             if codice == 500:
                 db.session.rollback()
+            if request.path.startswith("/api/"):
+                return {"errore": {"codice": str(codice), "messaggio": testo}}, codice
             return render_template("errore.html", codice=codice, titolo=titolo, testo=testo), codice
         app.register_error_handler(codice, gestore)
 

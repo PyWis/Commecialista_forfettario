@@ -38,6 +38,10 @@
     r.addEventListener("input", upd); upd();
   });
 
+  document.querySelectorAll("[data-stampa]").forEach(function (b) {
+    b.addEventListener("click", function () { window.print(); });
+  });
+
   // Invio automatico dei filtri <select data-auto>
   document.querySelectorAll("select[data-auto]").forEach(function (s) {
     s.addEventListener("change", function () { s.form.submit(); });

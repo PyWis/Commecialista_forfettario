@@ -46,6 +46,15 @@ def carica_config(debug: bool) -> dict:
         "REMEMBER_COOKIE_HTTPONLY": True,
         "PERMANENT_SESSION_LIFETIME": timedelta(hours=8),
         "MAX_CONTENT_LENGTH": 25 * 1024 * 1024,
+        # Fatturazione elettronica: manuale | http | simulato (vedi app/fatturapa/sdi.py)
+        "SDI_PROVIDER": os.environ.get("SDI_PROVIDER", "manuale"),
+        "SDI_HTTP_URL": os.environ.get("SDI_HTTP_URL", ""),
+        "SDI_HTTP_TOKEN": os.environ.get("SDI_HTTP_TOKEN", ""),
+        "SDI_WEBHOOK_SECRET": os.environ.get("SDI_WEBHOOK_SECRET", ""),
+        "DEMO": _bool("DEMO", False),
+        # Licenza: chiave pubblica Ed25519 del fornitore (base64). Vuota = licenze non attive.
+        "LICENZA_CHIAVE_PUBBLICA": os.environ.get("LICENZA_CHIAVE_PUBBLICA", ""),
+        "DOCUMENTI_MAX_MB": int(os.environ.get("DOCUMENTI_MAX_MB", "20") or 20),
         # Sicurezza applicativa
         "LOGIN_MAX_TENTATIVI": 5,
         "LOGIN_BLOCCO_MINUTI": 15,
@@ -64,5 +73,7 @@ def verifica_produzione(cfg: dict) -> None:
         errori.append("DATABASE_URL mancante")
     if not cfg["BASE_URL"].startswith("https://"):
         errori.append("BASE_URL mancante o non https://")
+    if cfg.get("SDI_PROVIDER") == "http" and len(cfg.get("SDI_WEBHOOK_SECRET", "")) < 32:
+        errori.append("SDI_WEBHOOK_SECRET obbligatorio (min. 32 caratteri) con SDI_PROVIDER=http")
     if errori:
         raise RuntimeError("Configurazione non valida: " + "; ".join(errori))

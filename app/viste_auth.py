@@ -8,8 +8,8 @@ from sqlalchemy import select
 
 from . import posta
 from .estensioni import db
-from .models import Utente
-from .moduli import (CambioPasswordForm, CodiceForm, LoginForm, PasswordDimenticataForm,
+from .models import ChiaveApi, Forfettario, Utente
+from .moduli import (CambioPasswordForm, ChiaveApiForm, CodiceForm, LoginForm, PasswordDimenticataForm,
                      PasswordNuovaForm, VuotoForm)
 from .sicurezza import (bloccato, crea_token, imposta_password, leggi_token, link_esterno,
                         nuovo_segreto_totp, problemi_password, qr_svg_data_uri, registra,
@@ -212,7 +212,58 @@ def account():
             login_user(u)  # la versione di sessione è cambiata: si rinnova solo questa sessione
             flash("Password aggiornata. Le altre sessioni aperte sono state chiuse.", "ok")
             return redirect(url_for("auth.account"))
-    return render_template("auth/account.html", form=form, azione=VuotoForm())
+    return _pagina_account(form=form)
+
+
+def _form_chiave():
+    form = ChiaveApiForm()
+    if current_user.is_studio:
+        clienti = db.session.scalars(select(Forfettario).where(Forfettario.studio_id == current_user.studio_id)
+                                     .order_by(Forfettario.nome))
+        form.forfettario_id.choices = [(0, "Tutti i clienti dello studio")] + [(f.id, f.nome) for f in clienti]
+    else:
+        form.forfettario_id.choices = [(0, "I miei dati")]
+    return form
+
+
+def _pagina_account(form=None, chiave_form=None, token=None):
+    chiavi = list(db.session.scalars(select(ChiaveApi).where(ChiaveApi.utente_id == current_user.id)
+                                     .order_by(ChiaveApi.attiva.desc(), ChiaveApi.creata.desc())))
+    return render_template("auth/account.html", form=form or CambioPasswordForm(formdata=None), azione=VuotoForm(),
+                           chiave_form=chiave_form or _form_chiave(), chiavi=chiavi, token=token)
+
+
+@bp.route("/account/chiavi", methods=["POST"])
+@login_required
+def crea_chiave_api():
+    from .api import crea_chiave
+    form = _form_chiave()
+    if not form.validate_on_submit():
+        return _pagina_account(chiave_form=form), 400
+    fid = form.forfettario_id.data or None
+    if fid and not any(fid == v for v, _ in form.forfettario_id.choices):
+        return _pagina_account(chiave_form=form), 400
+    k, token = crea_chiave(current_user._get_current_object(), form.nome.data.strip(), form.scrittura.data, fid)
+    db.session.flush()
+    registra("crea_chiave_api", k, f"Chiave API «{k.nome}» ({'lettura e scrittura' if k.scrittura else 'sola lettura'})")
+    db.session.commit()
+    # Il valore si mostra una volta sola, direttamente nella risposta (mai in sessione o nei log)
+    resp = current_app.make_response(_pagina_account(token=token))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.route("/account/chiavi/<int:kid>/revoca", methods=["POST"])
+@login_required
+def revoca_chiave_api(kid):
+    k = db.session.get(ChiaveApi, kid)
+    if k is None or k.utente_id != current_user.id or not VuotoForm().validate_on_submit():
+        return redirect(url_for("auth.account"))
+    k.attiva = False
+    registra("revoca_chiave_api", k, f"Chiave API «{k.nome}» revocata")
+    db.session.commit()
+    flash("Chiave revocata.", "ok")
+    return redirect(url_for("auth.account"))
 
 
 @bp.route("/account/2fa", methods=["GET", "POST"])

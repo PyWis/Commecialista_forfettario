@@ -6,8 +6,20 @@
   <a href="{{ url_for('f.scheda_attivita', aid=fa.attivita_id) }}">{{ fa.attivita.nome }}</a> ({{ fa.attivita.committente.denominazione }})</p>
 <div class="grid2">
   <div class="box">
-    <h2>Fattura {{ fa.numero or 's.n.' }}</h2>
+    <h2>{{ 'Nota di credito' if fa.nota_credito else 'Fattura' }} {{ fa.numero or 's.n.' }}</h2>
+    {% set fe = fa.elettronica %}
+    {% if chiuso %}<p class="flash info">L'anno {{ fa.data.year }} è chiuso: la fattura non è modificabile.</p>{% endif %}
+    {% if fe %}
+      <p>Fattura elettronica: <a href="{{ url_for('f.fe_scheda', fe_id=fe.id) }}">{{ fe.etichetta_stato }}</a>
+        {% if fe.stato not in ('generata', 'scartata') %}<br><span class="hint">Già trasmessa: per correggerla emetti una nota di credito.</span>{% endif %}</p>
+    {% elif not chiuso %}
+      <p>{{ pulsante_post(url_for('f.fe_genera', fa_id=fa.id), 'Genera la fattura elettronica (XML)', 'btn ghost') }}</p>
+    {% endif %}
+    {% if fa.rivalsa or fa.bollo %}<p class="hint">{% if fa.rivalsa %}Rivalsa INPS {{ fa.rivalsa|euro }}{% endif %}{% if fa.rivalsa and fa.bollo %} · {% endif %}{% if fa.bollo %}bollo {{ fa.bollo|euro }}{% endif %} (inclusi nell'importo)</p>{% endif %}
+    {% if fa.descrizione %}<p class="hint">{{ fa.descrizione }}</p>{% endif %}
     {% if fa.stimata %}<p class="flash info">Data ricostruita dall'importazione: correggila e salva per confermarla.</p>{% endif %}
+    {% set modificabile = not chiuso and not fa.nota_credito and not (fe and fe.stato not in ('generata', 'scartata')) %}
+    {% if modificabile %}
     <form method="post" action="{{ url_for('f.scheda_fattura', fa_id=fa.id) }}" novalidate>
       {{ form.hidden_tag() }}
       <div class="row2">{{ campo(form.numero) }}{{ campo(form.data) }}</div>
@@ -15,6 +27,12 @@
       <div class="btns"><button class="btn" type="submit">Salva</button></div>
     </form>
     <p class="note">{{ pulsante_post(url_for('f.elimina_fattura', fa_id=fa.id), 'Elimina fattura', 'link danger', 'Conferma eliminazione') }}</p>
+    {% else %}
+    <table class="kv"><tbody>
+      <tr><td>Numero</td><td>{{ fa.numero }}</td></tr><tr><td>Data</td><td>{{ fa.data|data }}</td></tr>
+      <tr class="strong"><td>Importo</td><td>{{ fa.importo|euro }}</td></tr>
+    </tbody></table>
+    {% endif %}
   </div>
   <div class="box">
     <h2>Incassi</h2>
@@ -27,7 +45,7 @@
       {% endfor %}
       <tr class="strong"><td>Da incassare</td><td>{{ fa.residuo|euro }}</td></tr>
     </tbody></table>
-    {% if fa.residuo > 0 %}
+    {% if fa.residuo > 0 and not chiuso %}
     <h3 style="margin-top: 18px">Registra un incasso</h3>
     <form method="post" action="{{ url_for('f.registra_incasso', fa_id=fa.id) }}" novalidate>
       {{ inc.hidden_tag() }}

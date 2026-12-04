@@ -54,7 +54,16 @@
       <h3 style="margin-top: 18px">Regime forfettario</h3>
       {{ campo(form.inizio_attivita, hint="Nell'anno di apertura la soglia di 85.000 € viene ridotta in proporzione ai giorni di attività.") }}
       <div class="row2">{{ campo(form.aliquota) }}{{ campo(form.coefficiente, hint="Dipende dal codice ATECO (es. 78% professionisti, 40% commercio).") }}</div>
-      <div class="row2">{{ campo(form.inps, hint="Gestione separata 26,07%.") }}{{ campo(form.giorni_pagamento) }}</div>
+      <div class="row2">{{ campo(form.gestione) }}{{ campo(form.inps, hint="Gestione separata 26,07%; per la cassa professionale indica l'aliquota della cassa.") }}</div>
+      {{ campo(form.riduzione_35) }}
+      {{ campo(form.giorni_pagamento) }}
+      {% if f %}<p class="hint">Più attività con coefficienti diversi? Gestisci i codici ATECO nella pagina <a href="{{ url_for('f.fisco_pagina', fid=f.id) }}">Fisco e F24</a>.</p>{% endif %}
+      <h3 style="margin-top: 18px">Fatturazione elettronica</h3>
+      {{ campo(form.indirizzo) }}
+      <div class="row3">{{ campo(form.cap) }}{{ campo(form.comune) }}{{ campo(form.provincia) }}</div>
+      {{ campo(form.iban, hint="Se indicato, compare nelle modalità di pagamento della fattura.") }}
+      {{ campo(form.rivalsa_inps) }}
+      {{ campo(form.bollo_addebitato, hint="Il bollo da 2 € è dovuto sulle fatture oltre 77,47 €; puoi addebitarlo al cliente.") }}
       {{ campo(form.note) }}
       {{ campo(form.attivo) }}
       <div class="btns"><button class="btn" type="submit">Salva</button>

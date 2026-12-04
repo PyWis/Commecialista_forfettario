@@ -4,10 +4,12 @@ from flask_login import current_user
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from . import posta
+
+from . import avvisi as avvisi_mod
+from . import licenza, posta
 from .estensioni import db
-from .models import Forfettario, Registro, Ruolo, Utente
-from .moduli import ForfettarioForm, InvitoClienteForm, InvitoStudioForm, VuotoForm
+from .models import Forfettario, Registro, Ruolo, Studio, Utente
+from .moduli import ForfettarioForm, InvitoClienteForm, InvitoStudioForm, LicenzaForm, MarchioForm, VuotoForm
 from .servizi import portafoglio as calcola_portafoglio
 from .sicurezza import (crea_token, forfettario_accessibile, link_esterno, registra, richiede_admin,
                         richiede_studio)
@@ -53,14 +55,26 @@ def portafoglio():
     conteggi = {}
     for r in righe:
         conteggi[r.analisi.rischio] = conteggi.get(r.analisi.rischio, 0) + 1
+    lista_avvisi = avvisi_mod.avvisi_studio(current_user.studio_id, oggi(), [r for r in righe if r.forfettario.attivo])
+    livello = request.args.get("livello")
     return render_template("studio/portafoglio.html", righe=righe, conteggi=conteggi, tutti=tutti,
-                           anno=oggi().year)
+                           anno=oggi().year, avvisi=[a for a in lista_avvisi if not livello or a.livello == livello],
+                           tutti_avvisi=lista_avvisi, per_cliente=avvisi_mod.per_forfettario(lista_avvisi),
+                           livello=livello, licenza=licenza.stato(_studio(), oggi()))
+
+
+def _studio() -> Studio:
+    return db.session.get(Studio, current_user.studio_id)
 
 
 @bp.route("/forfettari/nuovo", methods=["GET", "POST"])
 @richiede_studio
 def nuovo_forfettario():
     form = ForfettarioForm()
+    st = licenza.stato(_studio(), oggi())
+    if not st.puo_aggiungere:
+        flash(st.messaggio, "errore")
+        return redirect(url_for("studio.portafoglio"))
     if form.validate_on_submit():
         f = Forfettario(studio_id=current_user.studio_id)
         _applica_form(form, f)
@@ -83,6 +97,12 @@ def _applica_form(form: ForfettarioForm, f: Forfettario):
     f.coefficiente = form.coefficiente.data
     f.inps = form.inps.data
     f.giorni_pagamento = form.giorni_pagamento.data
+    f.gestione = form.gestione.data
+    f.riduzione_35 = form.riduzione_35.data and f.gestione in ("artigiani", "commercianti")
+    for campo in ("indirizzo", "cap", "comune", "provincia", "iban"):
+        setattr(f, campo, (getattr(form, campo).data or "").strip() or None)
+    f.rivalsa_inps = form.rivalsa_inps.data and f.gestione == "separata"
+    f.bollo_addebitato = form.bollo_addebitato.data
     f.note = (form.note.data or "").strip() or None
     f.attivo = form.attivo.data
 
@@ -95,6 +115,9 @@ def scheda(fid):
     if request.method == "GET":
         form.aliquota.data = str(f.aliquota)
     if form.validate_on_submit():
+        if form.attivo.data and not f.attivo and not licenza.stato(_studio(), oggi()).puo_aggiungere:
+            flash("La licenza non consente altri clienti attivi: il cliente resta non attivo.", "errore")
+            form.attivo.data = False
         _applica_form(form, f)
         registra("modifica", f, "Anagrafica e parametri fiscali aggiornati")
         db.session.commit()
@@ -223,3 +246,78 @@ def registro():
     if fid:
         q = q.where(Registro.forfettario_id == fid)
     return render_template("studio/registro.html", voci=list(db.session.scalars(q)))
+
+
+# ---------------- Marchio e licenza (v2) ----------------
+LOGO_MAX = 300 * 1024
+
+
+@bp.route("/marchio", methods=["GET", "POST"])
+@richiede_admin
+def marchio():
+    st = _studio()
+    form = MarchioForm(obj=st) if request.method == "GET" else MarchioForm()
+    lic_form = LicenzaForm(formdata=None)
+    if form.validate_on_submit():
+        fs = form.logo.data
+        if fs and fs.filename:
+            dati = fs.read(LOGO_MAX + 1)
+            mime = "image/png" if dati.startswith(b"\x89PNG\r\n\x1a\n") else \
+                "image/jpeg" if dati.startswith(b"\xff\xd8\xff") else None
+            if len(dati) > LOGO_MAX:
+                form.logo.errors = ["Il logo supera 300 KB."]
+            elif mime is None:
+                form.logo.errors = ["Il logo deve essere un PNG o un JPEG."]
+            else:
+                st.logo, st.logo_mime = dati, mime
+        if not form.logo.errors:
+            if form.rimuovi_logo.data:
+                st.logo, st.logo_mime = None, None
+            st.nome = form.nome.data.strip()
+            st.colore = form.colore.data or None
+            st.email_contatto = form.email_contatto.data or None
+            st.telefono = (form.telefono.data or "").strip() or None
+            st.testo_footer = (form.testo_footer.data or "").strip() or None
+            registra("modifica", st, "Marchio dello studio aggiornato")
+            db.session.commit()
+            flash("Marchio aggiornato.", "ok")
+            return redirect(url_for("studio.marchio"))
+    return render_template("studio/marchio.html", form=form, lic_form=lic_form, studio=st,
+                           licenza=licenza.stato(st, oggi()))
+
+
+@bp.route("/licenza", methods=["POST"])
+@richiede_admin
+def installa_licenza():
+    st = _studio()
+    form = LicenzaForm()
+    if form.validate_on_submit():
+        testo = "".join(form.licenza.data.split())
+        pub = current_app.config.get("LICENZA_CHIAVE_PUBBLICA", "")
+        try:
+            lic = licenza.verifica(testo, pub) if pub else None
+        except licenza.LicenzaNonValida as e:
+            flash(str(e), "errore")
+            return redirect(url_for("studio.marchio"))
+        st.licenza = testo
+        registra("licenza", st, f"Licenza installata ({lic.clienti} clienti, scadenza {lic.scadenza})" if lic
+                 else "Licenza installata (verifica non attiva)")
+        db.session.commit()
+        flash("Licenza installata.", "ok")
+    return redirect(url_for("studio.marchio"))
+
+
+@bp.app_context_processor
+def _marchio():
+    st = None
+    if current_user.is_authenticated:
+        st = db.session.get(Studio, current_user.studio_id)
+    else:
+        st = db.session.scalars(select(Studio).order_by(Studio.id)).first()
+    colore = st.colore if st else None
+    ink = None
+    if colore:
+        r, g_, b = (int(colore[i:i + 2], 16) for i in (1, 3, 5))
+        ink = "#ffffff" if (0.299 * r + 0.587 * g_ + 0.114 * b) < 150 else "#111111"
+    return {"marchio": st, "marchio_colore": colore, "marchio_ink": ink,
+            "studio_nome": (st.nome if st else None) or current_app.config["STUDIO_NOME"]}

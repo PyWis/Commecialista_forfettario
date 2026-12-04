@@ -6,18 +6,23 @@
 <title>{% block titolo %}Forfé{% endblock %} · {{ studio_nome }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+{% if marchio_colore %}<style>
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --accent: {{ marchio_colore }}; --focus: {{ marchio_colore }}; --accent-ink: {{ marchio_ink }}; } }
+  :root[data-theme="light"] { --accent: {{ marchio_colore }}; --focus: {{ marchio_colore }}; --accent-ink: {{ marchio_ink }}; }
+</style>{% endif %}
 </head>
 <body>
 {% if current_user.is_authenticated %}
 <header class="appbar">
   <div class="in">
-    <a class="brand" href="{{ url_for('home') }}">Forfé<small>{{ studio_nome }}</small></a>
+    <a class="brand" href="{{ url_for('home') }}">{% if marchio and marchio.logo %}<img class="brand-logo" src="{{ url_for('logo_studio') }}" alt="">{% else %}Forfé{% endif %}<small>{{ studio_nome }}</small></a>
     <nav aria-label="Navigazione principale">
       {% if current_user.is_studio %}
         <a href="{{ url_for('studio.portafoglio') }}" class="{{ 'on' if request.endpoint == 'studio.portafoglio' }}">Clienti dello studio</a>
         {% if current_user.is_admin %}
           <a href="{{ url_for('studio.utenti') }}" class="{{ 'on' if request.endpoint == 'studio.utenti' }}">Collaboratori</a>
           <a href="{{ url_for('studio.registro') }}" class="{{ 'on' if request.endpoint == 'studio.registro' }}">Registro operazioni</a>
+          <a href="{{ url_for('studio.marchio') }}" class="{{ 'on' if request.endpoint == 'studio.marchio' }}">Studio e licenza</a>
         {% endif %}
       {% endif %}
     </nav>
@@ -36,7 +41,8 @@
     {% for cat, msg in messaggi %}<div class="flash {{ cat }}" role="status">{{ msg }}</div>{% endfor %}
   {% endwith %}
   {% block contenuto %}{% endblock %}
-  <p class="footer">Forfé {{ versione }} · Le stime fiscali sono indicative e non sostituiscono la consulenza dello studio.</p>
+  <p class="footer">{% if marchio and (marchio.testo_footer or marchio.email_contatto or marchio.telefono) %}{{ studio_nome }}{% if marchio.email_contatto %} · {{ marchio.email_contatto }}{% endif %}{% if marchio.telefono %} · {{ marchio.telefono }}{% endif %}{% if marchio.testo_footer %} · {{ marchio.testo_footer }}{% endif %}<br>{% endif %}
+    Forfé {{ versione }} · Le stime fiscali sono indicative e non sostituiscono la consulenza dello studio.</p>
 </main>
 </body>
 </html>

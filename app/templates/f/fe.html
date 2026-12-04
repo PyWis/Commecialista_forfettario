@@ -1,0 +1,91 @@
+{% extends "f/_base.html" %}
+{% from "_macro.html" import campo, pulsante_post %}
+{% block titolo %}Fatture elettroniche · {{ g.forfettario.nome }}{% endblock %}
+{% block pagina %}
+<div class="layout">
+  <div class="stack">
+    <div class="box">
+      <h2>Nuova fattura elettronica</h2>
+      <p class="hint">Senza IVA (regime forfettario, RF19). Rivalsa e bollo vengono calcolati in automatico;
+        il file XML è validato con lo schema ufficiale FatturaPA prima di essere salvato.</p>
+      <form method="post" action="{{ url_for('f.fe_nuova') }}" novalidate>
+        {{ form.hidden_tag() }}
+        {% if form.committente_id.choices %}
+          {{ campo(form.committente_id, hint="Per la fattura elettronica servono indirizzo e codice destinatario (o PEC) del cliente.") }}
+        {% else %}
+          <p class="flash info">Aggiungi prima un <a href="{{ url_for('f.committenti') }}">cliente</a>.</p>
+        {% endif %}
+        <div class="row2">{{ campo(form.tipo_documento) }}{{ campo(form.data) }}</div>
+        {{ campo(form.descrizione) }}
+        <div class="row2">{{ campo(form.compenso) }}{{ campo(form.numero) }}</div>
+        {{ campo(form.attivita_id) }}
+        {% if g.forfettario.gestione == 'separata' %}{{ campo(form.rivalsa_inps) }}{% endif %}
+        {{ campo(form.bollo_addebitato, hint="Il bollo virtuale da 2 € è dovuto oltre 77,47 €.") }}
+        {{ campo(form.incassata) }}
+        {{ campo(form.data_incasso) }}
+        {% if automatico %}{{ campo(form.invia) }}{% endif %}
+        <button class="btn" type="submit">Crea fattura e XML</button>
+      </form>
+    </div>
+
+    <div class="box">
+      <h2>Importa</h2>
+      <p class="hint">Fatture emesse o ricevute in XML, firmate (.p7m) o lo ZIP scaricato dal cassetto fiscale
+        «Fatture e Corrispettivi». Le emesse diventano fatture del gestionale; i file già presenti vengono saltati.</p>
+      <form method="post" action="{{ url_for('f.fe_importa') }}" enctype="multipart/form-data" novalidate>
+        {{ importa.hidden_tag() }}
+        {{ campo(importa.file) }}
+        <button class="btn ghost" type="submit">Importa</button>
+      </form>
+    </div>
+
+    {% if da_generare %}
+    <div class="box">
+      <h2>Fatture senza XML</h2>
+      <p class="hint">Fatture registrate nel gestionale per cui non è ancora stato creato il file elettronico.</p>
+      {% for x in da_generare %}
+        <div class="item">
+          <div><div class="name"><a href="{{ url_for('f.scheda_fattura', fa_id=x.id) }}">{{ 'Nota di credito' if x.nota_credito else 'Fattura' }} {{ x.numero or 's.n.' }}</a> del {{ x.data|data }}</div>
+            <div class="meta">{{ x.attivita.committente.denominazione }} · {{ x.importo|euro }}</div></div>
+          <div class="actions">{{ pulsante_post(url_for('f.fe_genera', fa_id=x.id), 'Genera XML', 'link') }}</div>
+        </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="box">
+    <div class="list-head">
+      <h2>Archivio</h2>
+      <form method="get" class="filters">
+        <select name="direzione" data-auto aria-label="Emesse o ricevute" style="width:auto">
+          <option value="emessa" {{ 'selected' if direzione == 'emessa' }}>Emesse</option>
+          <option value="ricevuta" {{ 'selected' if direzione == 'ricevuta' }}>Ricevute</option>
+        </select>
+        <select name="anno" data-auto aria-label="Anno" style="width:auto">
+          <option value="">Tutti gli anni</option>
+          {% for a in anni %}<option value="{{ a }}" {{ 'selected' if a == anno }}>{{ a }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn ghost" type="submit">Filtra</button></noscript>
+      </form>
+    </div>
+    <p class="sub">Invio allo SDI: <strong>{{ {'manuale': 'manuale dal portale Fatture e Corrispettivi', 'http': 'automatico tramite intermediario', 'simulato': 'simulato (prova)'}.get(provider, provider) }}</strong>.
+      <a href="{{ url_for('f.fe_zip', anno=anno or '', direzione=direzione) }}">Scarica ZIP</a></p>
+    {% for x in lista %}
+      <div class="item">
+        <div>
+          <div class="name"><a href="{{ url_for('f.fe_scheda', fe_id=x.id) }}">{{ 'Nota di credito' if x.tipo_documento == 'TD04' else 'Fattura' }} {{ x.numero }}</a> del {{ x.data|data }}
+            {% set cls = {'consegnata': 'ok', 'accettata': 'ok', 'scartata': 'err', 'rifiutata': 'err', 'non_consegnata': 'amber', 'generata': 'amber'}.get(x.stato, 'muted') %}
+            <span class="badge {{ cls }}">{{ x.etichetta_stato }}</span>
+            {% if x.avvisi %}<span class="badge warn" title="{{ x.avvisi }}">da controllare</span>{% endif %}
+          </div>
+          <div class="meta">{{ x.controparte }}{% if x.controparte_piva %} · {{ x.controparte_piva }}{% endif %} · {{ x.nome_file }}</div>
+        </div>
+        <div class="amount">{{ x.importo|euro }}</div>
+      </div>
+    {% else %}
+      <p class="empty">Nessuna fattura elettronica {{ 'emessa' if direzione == 'emessa' else 'ricevuta' }}{{ ' nel ' ~ anno if anno }}.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

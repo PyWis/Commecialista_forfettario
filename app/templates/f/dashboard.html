@@ -71,18 +71,24 @@
     </div>
   </div>
   <div class="box">
-    <h3>Stima di tasse e contributi {{ r.anno }}</h3>
-    {% set t = r.tasse %}
+    <h3>Tasse e contributi {{ r.anno }}</h3>
+    {% set t = calcolo %}
     <table class="kv"><tbody>
-      <tr><td>Incassato nel {{ r.anno }}</td><td>{{ t.incassato|euro }}</td></tr>
-      <tr><td>Reddito forfettario ({{ f.coefficiente|aliq }})</td><td>{{ t.reddito|euro }}</td></tr>
-      <tr><td>Contributi stimati ({{ f.inps|aliq }})</td><td>{{ t.contributi|euro }}</td></tr>
-      <tr><td>Imponibile dopo i contributi</td><td>{{ t.imponibile|euro }}</td></tr>
+      <tr><td>Incassato nel {{ r.anno }}</td><td>{{ t.ricavi|euro }}</td></tr>
+      <tr><td>Reddito forfettario</td><td>{{ t.reddito|euro }}</td></tr>
+      <tr><td>Contributi dovuti ({{ gestione }})</td><td>{{ t.contributi_dovuti|euro }}</td></tr>
       <tr><td>Imposta sostitutiva ({{ f.aliquota }}%)</td><td>{{ t.imposta|euro }}</td></tr>
       <tr class="strong"><td>Netto stimato</td><td>{{ t.netto|euro }}</td></tr>
     </tbody></table>
-    <p class="note">Da accantonare circa il {{ t.quota_accantonamento|pct }} di ogni incasso. Stima semplificata: considera dedotti
-      i contributi dello stesso anno e non tiene conto di acconti, saldi, minimali INPS o casse professionali.</p>
+    <p class="note">Da accantonare circa il {{ t.quota_accantonamento|pct }} di ogni incasso.
+      {% if t.deduzione_stimata %}Contributi dedotti stimati: registra i versamenti F24 per il calcolo per cassa.{% endif %}</p>
+    {% if prossime %}
+      <h3 style="margin-top: 14px">Prossimi F24</h3>
+      <table class="kv"><tbody>
+        {% for s in prossime %}<tr><td>{{ s.data|data }} · {{ s.descrizione }}</td><td>{{ s.residuo|euro }}</td></tr>{% endfor %}
+      </tbody></table>
+    {% endif %}
+    <p class="btns"><a class="btn ghost" href="{{ url_for('f.fisco_pagina', anno=r.anno) }}">Dettaglio e scadenzario F24</a></p>
   </div>
 </div>
 

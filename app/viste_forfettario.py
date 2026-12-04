@@ -46,6 +46,35 @@ def _get(model, oid):
     return del_forfettario(model, oid, g.forfettario)
 
 
+def _periodo_aperto(*date) -> bool:
+    """False (con messaggio) se una delle date cade in un anno chiuso dallo studio."""
+    for d in date:
+        if d is not None and servizi.anno_chiuso(g.forfettario, d.year):
+            flash(f"L'anno {d.year} è chiuso: per modificarlo lo studio deve prima riaprirlo.", "errore")
+            return False
+    return True
+
+
+def _date_fattura(fa):
+    return [fa.data] + [i.data for i in fa.incassi]
+
+
+def _fe_bloccante(fa) -> bool:
+    """True (con messaggio) se la fattura ha un file elettronico già trasmesso: va corretta con nota di credito."""
+    fe = fa.elettronica
+    if fe and fe.stato not in ("generata", "scartata"):
+        flash(f"La fattura elettronica è «{fe.etichetta_stato.lower()}»: non si può modificare né eliminare. "
+              "Per correggerla emetti una nota di credito.", "errore")
+        return True
+    return False
+
+
+def _ateco_scelte():
+    return [(0, "Predefinito (coefficiente del cliente)")] + [
+        (x.id, f"{x.codice} – {x.coefficiente:g}%{' · ' + x.descrizione[:40] if x.descrizione else ''}")
+        for x in g.forfettario.ateco]
+
+
 def _committenti():
     return list(db.session.scalars(select(Committente).where(Committente.forfettario_id == g.forfettario.id)
                                    .order_by(Committente.azienda, Committente.cognome, Committente.nome)))
@@ -59,7 +88,12 @@ def dashboard():
     if not 2000 <= anno <= oggi_.year + 1:
         anno = oggi_.year
     r = servizi.riepilogo(g.forfettario, anno, oggi_)
-    return render_template("f/dashboard.html", r=r, f=g.forfettario, oggi=oggi_)
+    from .fisco import GESTIONI
+    prossime = [s for a in (oggi_.year, oggi_.year + 1) for s in servizi.scadenze(g.forfettario, a)
+                if not s.saldata and s.data >= oggi_][:3]
+    return render_template("f/dashboard.html", r=r, f=g.forfettario, oggi=oggi_, prossime=prossime,
+                           calcolo=servizi.calcolo_fiscale(g.forfettario, anno),
+                           gestione=GESTIONI.get(g.forfettario.gestione, "").replace("INPS ", ""))
 
 
 # ---------------- Committenti ----------------
@@ -84,7 +118,7 @@ def committenti(cid=None):
             if c.tipo != "estero":
                 c.paese, c.id_estero = "", ""
             if c.tipo == "estero":
-                c.piva = ""
+                c.piva, c.codice_destinatario, c.pec = "", "", ""
             if c.tipo == "privato":
                 c.azienda, c.piva = "", ""
             db.session.flush()
@@ -122,7 +156,17 @@ def elimina_committente(cid):
 def _form_attivita(a=None):
     form = AttivitaForm(obj=a)
     form.committente_id.choices = [(x.id, x.denominazione) for x in _committenti()]
+    form.ateco_id.choices = _ateco_scelte()
+    if a is not None and request.method == "GET":
+        form.ateco_id.data = a.ateco_id or 0
     return form
+
+
+def _ateco_valido(form) -> int | None:
+    aid = form.ateco_id.data or 0
+    if aid and not any(x.id == aid for x in g.forfettario.ateco):
+        abort(404)
+    return aid or None
 
 
 @bp.route("/attivita", methods=["GET", "POST"])
@@ -132,7 +176,7 @@ def attivita():
         _get(Committente, form.committente_id.data)  # deve appartenere a questo forfettario
         a = Attivita(forfettario_id=g.forfettario.id, creata=oggi(), nome=form.nome.data.strip(),
                      committente_id=form.committente_id.data, completamento=form.completamento.data,
-                     importo=form.importo.data, chiusa=False)
+                     importo=form.importo.data, chiusa=False, ateco_id=_ateco_valido(form))
         db.session.add(a)
         db.session.flush()
         registra("crea", a, a.nome)
@@ -162,9 +206,14 @@ def scheda_attivita(aid):
     form = _form_attivita(a)
     if form.validate_on_submit() and request.form.get("_form") == "attivita":
         _get(Committente, form.committente_id.data)
+        nuovo_ateco = _ateco_valido(form)
+        date_att = [d for fa in a.fatture for d in _date_fattura(fa)]
         if form.importo.data < a.fatturato - TOLL:
             form.importo.errors = [f"L'importo non può essere inferiore a quanto già fatturato ({a.fatturato} €)."]
+        elif nuovo_ateco != a.ateco_id and not _periodo_aperto(*date_att):
+            form.ateco_id.errors = ["Il coefficiente incide su un anno chiuso."]
         else:
+            a.ateco_id = nuovo_ateco
             a.nome = form.nome.data.strip()
             a.committente_id = form.committente_id.data
             a.completamento = form.completamento.data
@@ -193,6 +242,8 @@ def emetti_fattura(aid):
             nuova.numero.errors = [f"Esiste già la fattura numero {numero} del {nuova.data.data.year}."]
         elif nuova.incassata.data and nuova.data_incasso.data < nuova.data.data:
             nuova.data_incasso.errors = ["L'incasso non può essere precedente alla fattura."]
+        elif not _periodo_aperto(nuova.data.data, nuova.data_incasso.data if nuova.incassata.data else None):
+            pass
         else:
             residuo = a.da_fatturare
             imp = nuova.importo.data
@@ -218,6 +269,9 @@ def elimina_attivita(aid):
     a = _get(Attivita, aid)
     if not VuotoForm().validate_on_submit():
         abort(400)
+    if any(_fe_bloccante(fa) for fa in a.fatture) or not _periodo_aperto(
+            *[d for fa in a.fatture for d in _date_fattura(fa)]):
+        return redirect(url_for("f.scheda_attivita", aid=a.id))
     registra("elimina", a, f"{a.nome} (con {len(a.fatture)} fatture)")
     db.session.delete(a)
     db.session.commit()
@@ -258,16 +312,26 @@ def fatture():
 def scheda_fattura(fa_id):
     fa = _get(Fattura, fa_id)
     form = FatturaForm(obj=fa)
+    if request.method == "POST" and (fa.nota_credito or _fe_bloccante(fa)):
+        if fa.nota_credito:
+            flash("Le note di credito non si modificano: emettine una nuova se serve.", "errore")
+        return redirect(url_for("f.scheda_fattura", fa_id=fa.id))
     if form.validate_on_submit():
         numero = (form.numero.data or "").strip()
-        if form.importo.data < fa.incassato - TOLL:
+        if not _periodo_aperto(fa.data, form.data.data):
+            pass
+        elif form.importo.data < fa.incassato - TOLL:
             form.importo.errors = [f"L'importo non può essere inferiore a quanto già incassato ({fa.incassato} €)."]
         elif servizi.numero_duplicato(g.forfettario, numero, form.data.data, escludi_id=fa.id):
             form.numero.errors = [f"Esiste già la fattura numero {numero} del {form.data.data.year}."]
         elif fa.incassi and form.data.data > min(i.data for i in fa.incassi):
             form.data.errors = ["La data della fattura non può essere successiva a un incasso."]
         else:
+            cambiata = (fa.numero, fa.data, fa.importo) != (numero, form.data.data, form.importo.data)
             fa.numero, fa.data, fa.importo, fa.stimata = numero, form.data.data, form.importo.data, False
+            if cambiata and fa.elettronica and fa.elettronica.stato == "generata":
+                db.session.delete(fa.elettronica)   # XML non più corrispondente: andrà rigenerato
+                flash("Il file XML non ancora inviato è stato annullato: generalo di nuovo.", "info")
             if fa.attivita.fatturato > fa.attivita.importo:
                 fa.attivita.importo = fa.attivita.fatturato
             registra("modifica", fa, f"Fattura {fa.numero or 's.n.'} del {fa.data:%d/%m/%Y} – {fa.importo} €")
@@ -275,7 +339,8 @@ def scheda_fattura(fa_id):
             flash("Fattura aggiornata.", "ok")
             return redirect(url_for("f.scheda_fattura", fa_id=fa.id))
     inc = IncassoForm(formdata=None, data={"data": oggi(), "importo": fa.residuo if fa.residuo > 0 else None})
-    return render_template("f/scheda_fattura.html", fa=fa, form=form, inc=inc, azione=VuotoForm())
+    return render_template("f/scheda_fattura.html", fa=fa, form=form, inc=inc, azione=VuotoForm(),
+                           chiuso=servizi.anno_chiuso(g.forfettario, fa.data.year))
 
 
 @bp.route("/fatture/<int:fa_id>/elimina", methods=["POST"])
@@ -283,6 +348,11 @@ def elimina_fattura(fa_id):
     fa = _get(Fattura, fa_id)
     if not VuotoForm().validate_on_submit():
         abort(400)
+    if _fe_bloccante(fa) or not _periodo_aperto(*_date_fattura(fa)):
+        return redirect(url_for("f.scheda_fattura", fa_id=fa.id))
+    for fe in list(fa.elettroniche):
+        if fe.stato == "generata":
+            db.session.delete(fe)
     aid = fa.attivita_id
     registra("elimina", fa, f"Fattura {fa.numero or 's.n.'} del {fa.data:%d/%m/%Y} – {fa.importo} €")
     db.session.delete(fa)
@@ -300,6 +370,8 @@ def registra_incasso(fa_id):
             inc.importo.errors = [f"L'importo supera quanto resta da incassare ({fa.residuo} €)."]
         elif inc.data.data < fa.data:
             inc.data.errors = ["L'incasso non può essere precedente alla fattura."]
+        elif not _periodo_aperto(inc.data.data):
+            pass
         else:
             i = Incasso(forfettario_id=g.forfettario.id, data=inc.data.data, importo=inc.importo.data)
             fa.incassi.append(i)
@@ -309,7 +381,8 @@ def registra_incasso(fa_id):
             flash("Incasso registrato.", "ok")
             return redirect(url_for("f.scheda_fattura", fa_id=fa.id))
     form = FatturaForm(formdata=None, obj=fa)
-    return render_template("f/scheda_fattura.html", fa=fa, form=form, inc=inc, azione=VuotoForm()), 400
+    return render_template("f/scheda_fattura.html", fa=fa, form=form, inc=inc, azione=VuotoForm(),
+                           chiuso=servizi.anno_chiuso(g.forfettario, fa.data.year)), 400
 
 
 @bp.route("/incassi/<int:iid>/elimina", methods=["POST"])
@@ -318,6 +391,8 @@ def elimina_incasso(iid):
     if not VuotoForm().validate_on_submit():
         abort(400)
     fa_id = i.fattura_id
+    if not _periodo_aperto(i.data):
+        return redirect(url_for("f.scheda_fattura", fa_id=fa_id))
     registra("elimina", i, f"Incasso del {i.data:%d/%m/%Y} – {i.importo} €")
     db.session.delete(i)
     db.session.commit()
@@ -350,13 +425,19 @@ def impostazioni():
             f.coefficiente = form.coefficiente.data
             f.inps = form.inps.data
             f.giorni_pagamento = form.giorni_pagamento.data
+            f.gestione = form.gestione.data
+            f.riduzione_35 = form.riduzione_35.data and f.gestione in ("artigiani", "commercianti")
+            if f.gestione != "separata":
+                f.rivalsa_inps = False
             registra("modifica", f, "Parametri fiscali aggiornati")
             db.session.commit()
             flash("Parametri aggiornati.", "ok")
             return redirect(url_for("f.impostazioni"))
     vuoto = not db.session.scalar(select(func.count()).select_from(Attivita).where(Attivita.forfettario_id == f.id)) \
         and not db.session.scalar(select(func.count()).select_from(Committente).where(Committente.forfettario_id == f.id))
-    return render_template("f/impostazioni.html", form=form, f=f, importa=ImportaForm(), archivio_vuoto=vuoto)
+    from .fisco import GESTIONI
+    return render_template("f/impostazioni.html", form=form, f=f, importa=ImportaForm(), archivio_vuoto=vuoto,
+                           gestioni=GESTIONI)
 
 
 def _scarica(contenuto: str, nome: str, tipo: str) -> Response:

@@ -291,6 +291,11 @@ nano .env
 | `POSTGRES_PASSWORD` | (generata) | Solo esadecimali, per non rompere l'URL del DB |
 | `MAIL_*` | | SMTP con TLS sulla porta 587 |
 | `APP_VERSION` | `1.0.0` | Etichetta dell'immagine Docker |
+| `DOCUMENTI_MAX_MB` | `20` | Dimensione massima dei documenti caricati |
+| `SDI_PROVIDER` | `manuale` | `manuale` (XML caricato sul portale AdE) oppure `http` (intermediario) |
+| `SDI_HTTP_URL`, `SDI_HTTP_TOKEN` | | Solo con `http`: endpoint e token dell'intermediario |
+| `SDI_WEBHOOK_SECRET` | (generato con `openssl rand -hex 32`) | Obbligatorio con `http`: firma le ricevute in arrivo |
+| `LICENZA_CHIAVE_PUBBLICA` | (dal fornitore) | Vuota = nessun limite di clienti |
 
 > Conservate una copia di `.env` nel **gestore password** aziendale (una voce per studio).
 > Senza `SECRET_KEY` e `POSTGRES_PASSWORD` un ripristino diventa più complicato.
@@ -428,6 +433,16 @@ Aggiungete (backup alle 02:30, log in `/var/log/forfe-backup.log`):
 Lo script esce con errore se manca la configurazione remota: un backup solo locale **non** è
 considerato riuscito.
 
+### 8.3-bis Avvisi giornalieri via email
+
+Ogni mattina lo studio riceve gli avvisi urgenti (F24 in scadenza o scaduti, soglia superata,
+fatture elettroniche scartate o non trasmesse, messaggi dei clienti) e i clienti un promemoria
+degli F24 dei 7 giorni successivi:
+
+```
+15 7 * * * cd /srv/forfe/deploy && docker compose exec -T app flask invia-avvisi >> /var/log/forfe-avvisi.log 2>&1
+```
+
 ### 8.4 Prova di ripristino (obbligatoria)
 
 Un backup mai ripristinato non è un backup. **Alla consegna e poi ogni 3 mesi**:
@@ -444,6 +459,24 @@ Un backup mai ripristinato non è un backup. **Alla consegna e poi ogni 3 mesi**
 4. accedete e verificate clienti, fatture e documenti; annotate data ed esito nel registro.
 
 ---
+
+## 8-bis. Fatturazione elettronica, licenza e marchio
+
+**Invio allo SDI.** Con `SDI_PROVIDER=manuale` (predefinito) il gestionale genera l'XML FatturaPA
+già validato sullo schema ufficiale; lo si scarica e lo si carica sul portale «Fatture e Corrispettivi»,
+poi si registra la ricevuta (RC, NS...) nella scheda della fattura. Per l'invio automatico serve un
+intermediario accreditato: impostate `SDI_PROVIDER=http`, `SDI_HTTP_URL`, `SDI_HTTP_TOKEN` e
+`SDI_WEBHOOK_SECRET`, e fate configurare all'intermediario il webhook
+`https://<DOMAIN>/api/v1/sdi/notifiche` (firma HMAC descritta in `docs/API.md`).
+
+**Licenza.** Il fornitore genera una volta la coppia di chiavi (`flask licenza-chiavi`, su un
+computer suo, mai sul server dello studio), mette la chiave pubblica in `LICENZA_CHIAVE_PUBBLICA` e
+consegna allo studio il codice creato con `flask licenza-emetti`. Il titolare lo incolla in
+«Studio e licenza». La licenza limita solo l'aggiunta di nuovi clienti: i dati restano sempre
+consultabili ed esportabili.
+
+**Marchio.** Nella stessa pagina il titolare imposta nome, logo (PNG/JPEG, max 300 KB), colore e
+contatti dello studio: compaiono in tutte le pagine e nella pagina di accesso.
 
 ## 9. Aggiornamenti
 

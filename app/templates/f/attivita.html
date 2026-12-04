@@ -10,6 +10,7 @@
       {{ form.hidden_tag() }}
       {{ campo(form.nome) }}
       {{ campo(form.committente_id) }}
+      {% if g.forfettario.ateco %}{{ campo(form.ateco_id) }}{% endif %}
       <div class="field">
         {{ form.completamento.label }}
         <div class="range-row">{{ form.completamento(type='range', min=0, max=100, step=5, **{'data-out': 'compl-out'}) }}<span class="range-val" id="compl-out">{{ form.completamento.data or 0 }}%</span></div>
