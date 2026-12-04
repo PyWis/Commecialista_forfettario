@@ -12,7 +12,16 @@
       {{ campo(form.password, attrs={'autocomplete': 'current-password'}) }}
       <div class="btns"><button class="btn" type="submit">Accedi</button></div>
     </form>
+    {% if demo %}
+    <div class="demo-box">
+      <p><strong>Demo pubblica</strong> · dati fittizi, azzerati ogni notte.</p>
+      <p>Studio (commercialista): <code>{{ demo.studio }}</code><br>
+         Cliente forfettario: <code>{{ demo.cliente }}</code><br>
+         Password: <code>{{ demo.password }}</code></p>
+    </div>
+    {% else %}
     <p class="note"><a href="{{ url_for('auth.password_dimenticata') }}">Password dimenticata?</a></p>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

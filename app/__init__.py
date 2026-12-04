@@ -41,6 +41,10 @@ def create_app(config: dict | None = None) -> Flask:
 
     from .cli import registra_comandi
     registra_comandi(app)
+    if app.config.get("DEMO"):
+        from . import demo
+        demo.attiva(app)
+        demo.registra_comandi(app)
 
     app.jinja_env.filters.update(euro=fmt_euro, euro0=lambda v: fmt_euro(v, 0), pct=fmt_pct, aliq=fmt_aliquota, k=fmt_compatto, data=fmt_data)
     app.jinja_env.globals.update(versione=__version__)

@@ -36,6 +36,7 @@
   </div>
 </header>
 {% endif %}
+{% if demo and current_user.is_authenticated %}<div class="demo-banner">Demo pubblica: dati fittizi, azzerati ogni notte. Le fatture elettroniche non vengono trasmesse (SDI simulato).</div>{% endif %}
 <main class="wrap">
   {% with messaggi = get_flashed_messages(with_categories=true) %}
     {% for cat, msg in messaggi %}<div class="flash {{ cat }}" role="status">{{ msg }}</div>{% endfor %}

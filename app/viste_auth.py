@@ -77,6 +77,8 @@ def login():
         if u.totp_attivo:
             session["2fa"] = attesa
             return redirect(url_for("auth.login_codice"))
+        if u.is_studio and current_app.config.get("DEMO") and not u.totp_attivo:
+            return _completa_login(u)  # demo pubblica: accesso diretto con le credenziali mostrate
         if u.is_studio:  # 2FA obbligatoria per lo studio: configurazione al primo accesso
             session["2fa_nuova"] = attesa
             return redirect(url_for("auth.login_attiva_2fa"))

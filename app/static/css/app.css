@@ -328,3 +328,8 @@
     body { background: #fff; }
     .box { box-shadow: none; border: 0; }
   }
+
+/* Demo pubblica */
+.demo-banner { background: #fff4d6; color: #5a4300; text-align: center; font-size: .85rem; padding: 6px 12px; }
+.demo-box { margin-top: 16px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 8px; font-size: .9rem; }
+.demo-box p { margin: 4px 0; }
